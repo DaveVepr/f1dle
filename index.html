@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GRAN F1 — World Map &amp; Motorsport Paddock</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- DYNAMIC PER-PAVILION F1 ATMOSPHERIC BACKDROP & LIVE TRACK OVERLAY -->
+    <div id="f1-stage-bg" class="f1-stage-bg hidden" aria-hidden="true">
+      <img id="f1-stage-img" class="f1-stage-img" src="assets/bg_night_circuit.jpg" alt="" />
+      <div id="f1-stage-mood" class="f1-stage-mood"></div>
+      <div class="f1-stage-scrim"></div>
+      <div class="f1-stage-grid"></div>
+      <div id="f1-stage-rain" class="f1-stage-rain hidden"></div>
+      <canvas id="f1-live-stage-canvas" class="f1-live-stage-canvas hidden"></canvas>
+      <svg id="f1-stage-track" class="f1-stage-track hidden" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+        <path id="f1-stage-track-glow" d="" />
+        <path id="f1-stage-track-line" d="" />
+        <path id="f1-stage-track-pulse" d="" />
+      </svg>
+    </div>
+
+    <!-- UNIFIED GT7 SINGLE TOP BAR -->
+    <header class="gt-topbar">
+      <div class="gt-top-left">
+        <button id="btn-world-map" class="gt-back-btn hidden" type="button" title="Return to World Map">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+          <span>WORLD MAP</span>
+        </button>
+        <div class="gt-logo">
+          <span class="gt-logo-mark">GRAN F1</span>
+          <span class="gt-logo-sub" id="gt-top-pavilion">WORLD MAP</span>
+        </div>
+      </div>
+
+      <!-- Single Contextual Pavilion Navigation (populated dynamically per pavilion) -->
+      <nav id="gt-pavilion-tabs" class="gt-top-tabs" aria-label="Pavilion Sections"></nav>
+
+      <div class="gt-top-right">
+        <div class="gt-hud-stat" title="Career Rank &amp; Paddock XP">
+          <span id="hud-rank" class="gt-rank-text">🏎️ Karting Rookie</span>
+          <div class="gt-xp-mini"><div class="hud-bar-fill" id="hud-bar-fill"></div></div>
+          <span id="hud-xp" class="gt-xp-num">0 / 60</span>
+        </div>
+        <div class="gt-hud-wallet" id="gt-top-wallet">
+          <span id="top-coins-val">🪙 500</span>
+          <span class="gt-wallet-sep">|</span>
+          <span id="top-tp-val">🏋️ 80 TP</span>
+        </div>
+        <button id="btn-sound" class="gt-icon-btn" type="button" title="Toggle Audio">🔊</button>
+      </div>
+    </header>
+    <div id="xp-toast-container" class="xp-toast-container"></div>
+
+    <!-- VIEW 0: FULL-BLEED GRAN TURISMO WORLD MAP (AERIAL F1 CIRCUIT CAMPUS) -->
+    <section id="view-hub" class="gt-hub-view">
+      <img src="assets/gt_f1_circuit_map.jpg" alt="Gran F1 Circuit &amp; Paddock Campus World Map" class="gt-map-img" />
+      <div class="gt-map-atmosphere"></div>
+
+      <!-- GT7 Architectural F1 Circuit Pavilion Markers -->
+      <button type="button" class="gt-marker" style="left:35%;top:37%;" data-hub-game="fut" data-hub-fut="season" data-title="World Circuits" data-sub="20-Race Championship • Live Pit Wall &amp; Strategy Radar" data-desc="Qualify, command pace, ERS &amp; team orders, react to Safety Cars &amp; rain radio calls, and master mandatory pit stops.">
+        <span class="gt-marker-node" style="--pin-col:#e10600;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+        </span>
+        <span class="gt-marker-tag">WORLD CIRCUITS</span>
+      </button>
+
+      <button type="button" class="gt-marker" style="left:23%;top:65%;" data-hub-game="fut" data-hub-fut="squad" data-title="My Garage" data-sub="Active Lineup • Chemistry • 6-Dept Wind Tunnel R&amp;D" data-desc="Configure D1 &amp; D2 for maximum team chemistry and upgrade Aero, Power Unit, Chassis &amp; Pit Crew.">
+        <span class="gt-marker-node" style="--pin-col:#38d9c0;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        </span>
+        <span class="gt-marker-tag">MY GARAGE</span>
+      </button>
+
+      <button type="button" class="gt-marker" style="left:68%;top:24%;" data-hub-game="fut" data-hub-fut="market" data-title="Brand Central" data-sub="Transfer Market • 816 Historical &amp; 2026 Drivers" data-desc="Scout legends &amp; current stars, negotiate contracts &amp; sign up to 99 OVR Ayrton Senna.">
+        <span class="gt-marker-node" style="--pin-col:#4ea8de;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/></svg>
+        </span>
+        <span class="gt-marker-tag">BRAND CENTRAL</span>
+      </button>
+
+      <button type="button" class="gt-marker" style="left:14%;top:46%;" data-hub-game="fut" data-hub-fut="packs" data-title="Pack Café" data-sub="Foil Packs • 60fps Tunnel Walkouts" data-desc="Tear open Bronze, Silver, Gold &amp; ICON packs with 3D driver walkouts &amp; double/triple pulls.">
+        <span class="gt-marker-node" style="--pin-col:#f5d061;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13"/><path d="M3 12h18"/><path d="M12 8a4 4 0 1 0-4-4c0 2.5 4 4 4 4z"/><path d="M12 8a4 4 0 1 1 4-4c0 2.5-4 4-4 4z"/></svg>
+        </span>
+        <span class="gt-marker-tag">PACK CAFÉ</span>
+      </button>
+
+      <button type="button" class="gt-marker" style="left:48%;top:72%;" data-hub-game="fut" data-hub-fut="club" data-title="Training Camp" data-sub="Driver Academy • +5 OVR Simulator • Traits &amp; Transfers" data-desc="Develop your drivers in the F1 simulator pod, unlock elite Traits, manage lineup slots, or transfer out contracts.">
+        <span class="gt-marker-node" style="--pin-col:#b855ff;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        </span>
+        <span class="gt-marker-tag">TRAINING CAMP</span>
+      </button>
+
+      <button type="button" class="gt-marker" style="left:77%;top:70%;" data-hub-game="lights" data-title="Arcade &amp; License Center" data-sub="5 Action Modes • Driving, Starts, Overtake &amp; Pit Crew" data-desc="Lights Out Starts, Quali Hotlap Driving, F1 Overtake GP, Realistic Pit Stop &amp; 60s Blitz.">
+        <span class="gt-marker-node" style="--pin-col:#ff6b35;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+        </span>
+        <span class="gt-marker-tag">ARCADE CENTER</span>
+      </button>
+
+      <button type="button" class="gt-marker" style="left:88%;top:53%;" data-hub-game="grid" data-title="F1 Grid Stadium" data-sub="3×3 to 7×7 Unlimited Trivia Matrices" data-desc="Classic, Practice, Speedrun, Sudden Death &amp; Modern 2000+ grids with full 816-driver search.">
+        <span class="gt-marker-node" style="--pin-col:#2aa885;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        </span>
+        <span class="gt-marker-tag">F1 GRID</span>
+      </button>
+
+      <button type="button" class="gt-marker" style="left:61%;top:44%;" data-hub-game="career" data-title="F1 Heritage Museum" data-sub="7 Trivia &amp; Deduction Challenges" data-desc="Career Path timelines, Driver Guess Wordle, GPS Circuit Quiz, Higher/Lower, Who Am I?, Rank Top 4 &amp; Odd One Out.">
+        <span class="gt-marker-node" style="--pin-col:#dfb04a;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-8h6v8"/></svg>
+        </span>
+        <span class="gt-marker-tag">F1 MUSEUM</span>
+      </button>
+
+      <button type="button" class="gt-marker" style="left:33%;top:19%;" data-hub-game="fut" data-hub-fut="vault" data-title="Card Vault Museum" data-sub="816-Driver Hall of Fame • Locked Silhouettes • Legend FX" data-desc="Explore your entire F1 card collection, inspect unlocked Legends in fullscreen 3D WOW Showcases, and track mastery.">
+        <span class="gt-marker-node" style="--pin-col:#ffd43b;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+        </span>
+        <span class="gt-marker-tag">CARD VAULT</span>
+      </button>
+
+      <!-- Bottom-Left GT7 Pavilion Spotlight -->
+      <div class="gt-hub-spotlight">
+        <div class="gt-spot-eyebrow" id="gt-hover-sub">F1 GRAND PRIX PADDOCK • SELECT A PAVILION</div>
+        <div class="gt-spot-title" id="gt-hover-title">Gran F1 Paddock</div>
+        <div class="gt-spot-desc" id="gt-hover-desc">Hover over any landmark on the circuit to inspect its motorsport discipline, or click to enter.</div>
+      </div>
+
+      <!-- Bottom-Right GT7 Career & Godmode Card -->
+      <div class="gt-hub-dock">
+        <div class="gt-hub-team-row">
+          <span id="hub-ovr-chip" class="gt-hub-pill">Team OVR: —</span>
+          <span id="hub-season-chip" class="gt-hub-pill">Season 1 • 1/20</span>
+        </div>
+        <div class="size-selector" id="hub-profile-selector" title="Switch Career vs Godmode/Dev">
+          <button class="size-btn active" data-profile="normal">🏎️ Normal Career</button>
+          <button class="size-btn" data-profile="dev">⚡ Godmode Dev</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 1: F1 GRID -->
+    <div id="view-grid" class="game-view hidden">
+      <div class="gt-stage-bar">
+        <div class="size-selector" role="group" aria-label="Grid size">
+          <button class="size-btn active" data-size="3">3×3</button>
+          <button class="size-btn" data-size="4">4×4</button>
+          <button class="size-btn" data-size="5">5×5</button>
+          <button class="size-btn" data-size="6">6×6</button>
+          <button class="size-btn" data-size="7">7×7</button>
+        </div>
+        <div class="mode-selector" id="mode-selector" role="group" aria-label="Game mode">
+          <button class="mode-btn active" data-mode="classic">Classic</button>
+          <button class="mode-btn" data-mode="practice">Practice</button>
+          <button class="mode-btn" data-mode="speedrun">Speedrun ⏱</button>
+          <button class="mode-btn" data-mode="sudden_death">Sudden Death 💀</button>
+          <button class="mode-btn" data-mode="modern">Modern 2000+</button>
+        </div>
+        <div class="action-buttons">
+          <button id="btn-repeats" class="ctrl-btn"><span id="repeats-label">Repeats: OFF</span></button>
+          <button id="btn-directory" class="ctrl-btn">Drivers</button>
+          <button id="btn-stats" class="ctrl-btn">Stats</button>
+          <button id="btn-give-up" class="ctrl-btn">Give Up</button>
+          <button id="btn-new-grid" class="ctrl-btn primary">New Grid</button>
+        </div>
+      </div>
+
+      <div class="gt-compact-sub">
+        <span class="subtitle" style="margin:0;">Find a driver that fits both the row and column category. Each cell gets one guess.</span>
+        <div class="tier-pills" id="tier-pills">
+          <span class="pill loss" id="pill-loss">0–4 ✕ Loss</span>
+          <span class="pill draw" id="pill-draw">5–7 ~ Draw</span>
+          <span class="pill win" id="pill-win">8–9 ✓ Win</span>
+          <span class="pill timer hidden" id="pill-timer">⏱ 01:30</span>
+        </div>
+      </div>
+
+      <main class="board-container">
+        <div id="grid-board" class="grid-board" data-size="3"></div>
+      </main>
+
+      <footer class="bottom-bar">
+        <div class="score-summary">
+          <span id="score-text">0/9 correct</span>
+          <span class="dot-sep">•</span>
+          <span id="guesses-text">0/9 guessed</span>
+          <span class="dot-sep">•</span>
+          <span id="db-count-text">Loading drivers…</span>
+        </div>
+        <div id="result-wrap" class="result-wrap hidden">
+          <div id="result-banner" class="result-banner"></div>
+          <button id="btn-share" class="ctrl-btn">Copy Result</button>
+        </div>
+      </footer>
+    </div>
+
+    <!-- VIEW 2: DRIVER GUESS -->
+    <section id="view-guess" class="game-view hidden">
+      <div class="gt-stage-bar">
+        <div class="size-selector" id="dg-era-selector">
+          <button class="size-btn active" data-era="legends">Legends &amp; Stars</button>
+          <button class="size-btn" data-era="current">Current Grid</button>
+          <button class="size-btn" data-era="modern">2000–2026</button>
+          <button class="size-btn" data-era="all">All History</button>
+        </div>
+        <span class="subtitle">Guess the mystery F1 driver in 8 tries.</span>
+        <button id="dg-new" class="ctrl-btn primary">New Mystery Driver</button>
+      </div>
+      <div class="dg-search-wrap">
+        <input id="dg-input" type="text" placeholder="Type a driver name or code (e.g. Alonso, VER)..." autocomplete="off" />
+        <div id="dg-dropdown" class="dg-dropdown hidden"></div>
+      </div>
+      <div id="dg-status" class="dg-status"></div>
+      <div class="dg-table-wrap">
+        <table class="dg-table">
+          <thead>
+            <tr><th>Driver</th><th>Nat</th><th>Debut</th><th>Seasons</th><th>Wins</th><th>Podiums</th><th>Titles</th><th>Shared Team</th></tr>
+          </thead>
+          <tbody id="dg-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- VIEW 3: HIGHER / LOWER -->
+    <section id="view-hilow" class="game-view hidden">
+      <div class="gt-stage-bar">
+        <div class="size-selector" id="hl-topic-selector">
+          <button class="size-btn active" data-topic="mixed">Mixed</button>
+          <button class="size-btn" data-topic="drivers">Drivers Only</button>
+          <button class="size-btn" data-topic="circuits">Circuits Only</button>
+        </div>
+        <span class="subtitle" id="hl-prompt" style="font-weight:700;color:#fff;">Compare two F1 legends or circuits!</span>
+        <div class="action-buttons">
+          <span class="pill win" id="hl-streak-pill">Streak: 0</span>
+          <span class="pill draw" id="hl-best-pill">Best: 0</span>
+        </div>
+      </div>
+      <div class="hl-arena" id="hl-arena"></div>
+      <div id="hl-feedback" class="hl-feedback hidden"></div>
+    </section>
+
+    <!-- VIEW 4: CIRCUIT QUIZ -->
+    <section id="view-circuit" class="game-view hidden">
+      <div class="gt-stage-bar">
+        <div class="size-selector" id="cq-pool-selector">
+          <button class="size-btn active" data-pool="modern">2025–2026 Calendar</button>
+          <button class="size-btn" data-pool="classic">Classic / Retired</button>
+          <button class="size-btn" data-pool="all">All Circuits</button>
+        </div>
+        <div class="action-buttons">
+          <span class="pill win" id="cq-score-pill">Score: 0</span>
+          <span class="pill draw" id="cq-streak-pill">Streak: 0</span>
+          <span class="pill loss" id="cq-attempts-pill">Attempts: 3 left</span>
+          <button id="cq-next" class="ctrl-btn primary">Next Circuit</button>
+        </div>
+      </div>
+      <div class="cq-card" id="cq-card"></div>
+    </section>
+
+    <!-- VIEW 5: CAREER PATH -->
+    <section id="view-career" class="game-view hidden">
+      <div class="gt-stage-bar">
+        <div class="size-selector" id="cp-pool-selector">
+          <button class="size-btn active" data-pool="legends">Legends &amp; Stars</button>
+          <button class="size-btn" data-pool="current">Current Grid</button>
+          <button class="size-btn" data-pool="all">All History</button>
+        </div>
+        <div class="action-buttons">
+          <span class="pill win" id="cp-score-pill">Score: 0</span>
+          <span class="pill draw" id="cp-streak-pill">Streak: 0</span>
+          <span class="pill loss" id="cp-attempts-pill">Attempts: 3 left</span>
+          <button id="cp-next" class="ctrl-btn primary">Next Driver</button>
+        </div>
+      </div>
+      <div class="cq-card" id="cp-card"></div>
+    </section>
+
+    <!-- VIEW 6: WHO AM I? -->
+    <section id="view-whoami" class="game-view hidden">
+      <div class="gt-stage-bar">
+        <div class="size-selector" id="wa-pool-selector">
+          <button class="size-btn active" data-pool="legends">Legends &amp; Stars</button>
+          <button class="size-btn" data-pool="current">Current Grid</button>
+          <button class="size-btn" data-pool="all">All History</button>
+        </div>
+        <div class="action-buttons">
+          <span class="pill win" id="wa-score-pill">Score: 0</span>
+          <span class="pill draw" id="wa-streak-pill">Streak: 0</span>
+          <span class="pill loss" id="wa-clue-pill">Clue 1/5 • +5 pts</span>
+          <button id="wa-next" class="ctrl-btn primary">Next Driver</button>
+        </div>
+      </div>
+      <div class="cq-card" id="wa-card"></div>
+    </section>
+
+    <!-- VIEW 7: RANK TOP 4 -->
+    <section id="view-rank" class="game-view hidden">
+      <div class="gt-stage-bar">
+        <span class="subtitle" id="rk-prompt" style="font-weight:700;color:#fff;">Click the 4 cards in order from 1st (Highest) to 4th (Lowest)!</span>
+        <div class="action-buttons">
+          <span class="pill win" id="rk-score-pill">Score: 0</span>
+          <span class="pill draw" id="rk-streak-pill">Streak: 0</span>
+          <button id="rk-next" class="ctrl-btn primary">Next Challenge</button>
+        </div>
+      </div>
+      <div class="cq-card" id="rk-card"></div>
+    </section>
+
+    <!-- VIEW 8: ODD ONE OUT -->
+    <section id="view-odd" class="game-view hidden">
+      <div class="gt-stage-bar">
+        <span class="subtitle" style="font-weight:700;color:#fff;">Find the 1 driver who does NOT share the hidden F1 connection!</span>
+        <div class="action-buttons">
+          <span class="pill win" id="od-score-pill">Score: 0</span>
+          <span class="pill draw" id="od-streak-pill">Streak: 0</span>
+          <button id="od-next" class="ctrl-btn primary">Next Puzzle</button>
+        </div>
+      </div>
+      <div class="cq-card" id="od-card"></div>
+    </section>
+
+    <!-- VIEW 9: LIGHTS OUT -->
+    <section id="view-lights" class="game-view hidden">
+      <div class="gt-stage-bar">
+        <span class="subtitle">Wait for all 5 red lights to go out — click or press SPACE!</span>
+        <div class="action-buttons">
+          <span class="pill win" id="lo-best-pill">Best: —</span>
+          <span class="pill draw" id="lo-avg-pill">Avg (5): —</span>
+        </div>
+      </div>
+      <div class="cq-card lo-card" id="lo-card">
+        <div class="lo-gantry" id="lo-gantry">
+          <div class="lo-pod"><span class="lo-bulb"></span><span class="lo-bulb"></span></div>
+          <div class="lo-pod"><span class="lo-bulb"></span><span class="lo-bulb"></span></div>
+          <div class="lo-pod"><span class="lo-bulb"></span><span class="lo-bulb"></span></div>
+          <div class="lo-pod"><span class="lo-bulb"></span><span class="lo-bulb"></span></div>
+          <div class="lo-pod"><span class="lo-bulb"></span><span class="lo-bulb"></span></div>
+        </div>
+        <div class="lo-readout" id="lo-readout">Press Start Race or SPACE</div>
+        <div class="lo-compare" id="lo-compare"></div>
+        <button type="button" class="lo-pad" id="lo-pad">START RACE</button>
+      </div>
+    </section>
+
+    <!-- VIEW 10: 60s BLITZ -->
+    <section id="view-blitz" class="game-view hidden">
+      <div class="gt-stage-bar">
+        <span class="subtitle">Rapid-fire 60s F1 sprint with up to ×4 combo multiplier!</span>
+        <div class="action-buttons">
+          <span class="pill timer" id="bz-timer-pill">⏱ 60s</span>
+          <span class="pill win" id="bz-score-pill">Score: 0</span>
+          <span class="pill draw" id="bz-combo-pill">Combo: ×1</span>
+          <span class="pill loss" id="bz-best-pill">Best: 0</span>
+          <button id="bz-start" class="ctrl-btn primary">Start 60s Blitz</button>
+        </div>
+      </div>
+      <div class="cq-card" id="bz-card">
+        <div class="cq-clue" style="text-align:center;">Press <strong>Start 60s Blitz</strong> to begin!</div>
+      </div>
+    </section>
+
+    <!-- VIEW 11: REALISTIC PIT STOP -->
+    <section id="view-pit" class="game-view hidden">
+      <div class="gt-stage-bar">
+        <span class="subtitle">1) Brake on yellow marks (SPACE) • 2) Hold wheel nuts to 100% • 3) Drag Soft tyres!</span>
+        <div class="action-buttons">
+          <span class="pill win" id="ps-best-pill">Best Stop: —</span>
+          <span class="pill draw" id="ps-last-pill">Last: —</span>
+          <button id="ps-reset" class="ctrl-btn primary">New Pit Stop</button>
+        </div>
+      </div>
+      <div class="cq-card lo-card" style="max-width:740px;">
+        <div class="ps-hud-row">
+          <span class="ps-timer" id="ps-timer">0.000s</span>
+          <span class="cq-zoom-badge" style="position:static;" id="ps-phase-badge">PHASE 1: PIT ENTRY</span>
+        </div>
+        <canvas id="ps-canvas" width="680" height="320" class="arcade-canvas"></canvas>
+        <div class="lo-compare" id="ps-status">Click canvas or press SPACE when the car hits the yellow marks!</div>
+      </div>
+    </section>
+
+    <!-- VIEW 12: F1 OVERTAKE -->
+    <section id="view-overtake" class="game-view hidden">
+      <div class="gt-stage-bar">
+        <span class="subtitle">Steer (A/D or ←/→ or drag), draft for ERS, SPACE = Boost!</span>
+        <div class="action-buttons">
+          <span class="pill win" id="ov-pos-pill">Pos: P20</span>
+          <span class="pill draw" id="ov-speed-pill">0 km/h</span>
+          <span class="pill loss" id="ov-best-pill">Best: P20</span>
+          <button id="ov-start" class="ctrl-btn primary">Start Grand Prix</button>
+        </div>
+      </div>
+      <div class="cq-card lo-card" style="max-width:500px;">
+        <canvas id="ov-canvas" width="460" height="470" class="arcade-canvas"></canvas>
+        <div class="lo-compare" id="ov-status">Press Start Grand Prix to charge from P20 to P1!</div>
+      </div>
+    </section>
+
+    <!-- VIEW 13: QUALI HOTLAP -->
+    <section id="view-quali" class="game-view hidden">
+      <div class="gt-stage-bar">
+        <div class="size-selector" id="qh-track-selector">
+          <button class="size-btn active" data-track="oval">Monza High-Speed</button>
+          <button class="size-btn" data-track="austria">Red Bull Ring</button>
+          <button class="size-btn" data-track="technical">Technical GP</button>
+        </div>
+        <div class="action-buttons">
+          <span class="pill win" id="qh-best-pill">Best Lap: —</span>
+          <span class="pill draw" id="qh-lap-pill">Lap: 0.000s</span>
+          <span class="pill timer" id="qh-spd-pill">0 km/h</span>
+          <button id="qh-reset" class="ctrl-btn primary">Reset</button>
+        </div>
+      </div>
+      <div class="cq-card lo-card" style="max-width:840px;padding:12px;">
+        <canvas id="qh-canvas" width="800" height="440" class="arcade-canvas"></canvas>
+        <div class="touch-controls">
+          <button type="button" class="ctrl-btn" id="qh-btn-left">◀ Steer</button>
+          <button type="button" class="ctrl-btn primary" id="qh-btn-gas">▲ Throttle (W)</button>
+          <button type="button" class="ctrl-btn" id="qh-btn-brake">▼ Brake (S)</button>
+          <button type="button" class="ctrl-btn" id="qh-btn-right">Steer ▶</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 14: F1 ULTIMATE TEAM (FUT 3.0) -->
+    <section id="view-fut" class="game-view hidden">
+      <div class="gt-stage-bar">
+        <div class="size-selector" id="fut-profile-selector">
+          <button class="size-btn active" data-profile="normal">🏎️ Normal Career</button>
+          <button class="size-btn" data-profile="dev">⚡ Godmode / Dev</button>
+        </div>
+        <div class="action-buttons">
+          <span class="pill draw" id="fut-coins-pill">🪙 500 Coins</span>
+          <span class="pill timer" id="fut-tp-pill">🏋️ 80 TP</span>
+          <span class="pill win" id="fut-ovr-pill">Team OVR: —</span>
+          <span class="pill timer" id="fut-chem-pill">Chem: 0%</span>
+          <span class="pill loss" id="fut-season-pill">Season 1 • Race 1/20</span>
+        </div>
+      </div>
+      <div id="fut-content" class="fut-content"></div>
+    </section>
+  </div><!-- /.app-shell -->
+
+  <!-- FUT Pack Walkout / Signing Modal -->
+  <div id="fut-pack-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card fut-walkout-card" id="fut-walkout-card"></div>
+  </div>
+
+  <!-- F1 Grid Modals -->
+  <div id="guess-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-categories">
+          <span class="cat-badge row-cat" id="modal-row-cat"></span>
+          <span class="cat-x">×</span>
+          <span class="cat-badge col-cat" id="modal-col-cat"></span>
+        </div>
+        <button id="modal-close" class="modal-close" aria-label="Close">✕</button>
+      </div>
+      <div class="search-box-wrap">
+        <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="driver-search" type="text" placeholder="Search any F1 driver (1950–2026)..." autocomplete="off" spellcheck="false" />
+      </div>
+      <div class="search-hint-bar">
+        <span id="modal-hint-text">Type a name or 3-letter code (e.g. VER, HAM)</span>
+        <button id="btn-hint" type="button" class="hint-btn">Show Hint</button>
+      </div>
+      <div id="search-results" class="search-results"></div>
+    </div>
+  </div>
+
+  <div id="reveal-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card reveal-card">
+      <div class="modal-header">
+        <div class="modal-categories">
+          <span class="cat-badge row-cat" id="reveal-row-cat"></span>
+          <span class="cat-x">×</span>
+          <span class="cat-badge col-cat" id="reveal-col-cat"></span>
+        </div>
+        <button id="reveal-close" class="modal-close" aria-label="Close">✕</button>
+      </div>
+      <div id="reveal-body" class="reveal-body"></div>
+    </div>
+  </div>
+
+  <div id="stats-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card stats-card">
+      <div class="modal-header">
+        <h2 class="modal-title">Your Unlimited Stats</h2>
+        <button id="stats-close" class="modal-close" aria-label="Close">✕</button>
+      </div>
+      <div id="stats-body" class="stats-body"></div>
+      <div class="stats-footer">
+        <button id="btn-reset-stats" class="ctrl-btn danger">Reset Stats</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="directory-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card directory-card">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title">F1 Driver Directory (1950–2026)</h2>
+          <p class="dir-subtitle" id="dir-count">816 drivers</p>
+        </div>
+        <button id="dir-close" class="modal-close" aria-label="Close">✕</button>
+      </div>
+      <div class="dir-filters">
+        <div class="dir-filter-row">
+          <input id="dir-search" type="text" placeholder="Search name or code (e.g. Verstappen, HAM)..." autocomplete="off" />
+          <select id="dir-nat"><option value="">All Nationalities</option></select>
+          <select id="dir-decade">
+            <option value="">All Debut Decades</option>
+            <option value="2020">2020s</option><option value="2010">2010s</option><option value="2000">2000s</option>
+            <option value="1990">1990s</option><option value="1980">1980s</option><option value="1970">1970s</option>
+            <option value="1960">1960s</option><option value="1950">1950s</option>
+          </select>
+          <input id="dir-debut-year" type="number" min="1950" max="2026" placeholder="Debut yr" />
+          <input id="dir-active-year" type="number" min="1950" max="2026" placeholder="Raced in yr" />
+        </div>
+        <div class="dir-filter-row">
+          <select id="dir-ach">
+            <option value="">All Achievements</option>
+            <option value="wdc">World Champions</option><option value="winner">Race Winners (1+ win)</option>
+            <option value="nowin">Never Won a Race</option><option value="podium">Podium Finishers (1+ podium)</option>
+            <option value="nopodium">No Career Podiums</option><option value="recent">Raced in 2025 or 2026</option>
+          </select>
+          <select id="dir-sort">
+            <option value="recent">Sort: Most Recent</option><option value="wins">Sort: Most Wins</option>
+            <option value="podiums">Sort: Most Podiums</option><option value="wdc">Sort: World Titles</option>
+            <option value="debut_desc">Sort: Debut (Newest)</option><option value="debut_asc">Sort: Debut (Oldest)</option>
+            <option value="name">Sort: Name (A–Z)</option>
+          </select>
+          <div class="dir-team-mode">
+            <label><input type="radio" name="team-mode" value="AND" checked /> Match ALL selected teams</label>
+            <label><input type="radio" name="team-mode" value="OR" /> ANY</label>
+          </div>
+          <button id="dir-reset" class="ctrl-btn">Reset Filters</button>
+        </div>
+        <div class="dir-team-chips" id="dir-team-chips"></div>
+      </div>
+      <div id="dir-results" class="dir-results"></div>
+    </div>
+  </div>
+
+  <div id="rw-radio-host"></div>
+
+  <script src="drivers.js"></script>
+  <script src="portraits.js"></script>
+  <script src="circuits.js"></script>
+  <script src="categories.js"></script>
+  <script src="fx.js"></script>
+  <script src="app.js"></script>
+  <script src="games.js"></script>
+  <script src="arcade.js"></script>
+  <script src="fut.js"></script>
+</body>
+</html>
