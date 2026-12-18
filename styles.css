@@ -56,8 +56,7 @@ html, body {
 }
 
 .app-shell > .game-view,
-.app-shell > .gt-hub-view,
-.app-shell > .xp-toast-container {
+.app-shell > .gt-hub-view {
   position: relative;
   z-index: 2;
 }
@@ -2053,32 +2052,37 @@ html, body {
 
 .xp-toast-container {
   position: fixed;
-  bottom: 16px;
-  right: 16px;
+  top: 64px;
+  right: 20px;
   display: flex;
-  flex-direction: column-reverse;
-  gap: 6px;
-  z-index: 200;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  z-index: 9500;
   pointer-events: none;
 }
 
 .xp-toast {
-  background: rgba(22, 101, 78, 0.92);
-  border: 1px solid var(--win-color);
-  color: #fff;
+  background: rgba(14, 17, 24, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-left: 3px solid #22c55e;
+  color: #f4f6f9;
+  font-family: "Titillium Web", "Inter", sans-serif;
   font-size: 13px;
-  font-weight: 800;
-  padding: 7px 14px;
-  border-radius: 9px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  animation: toastAnim 1.7s ease forwards;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 8px 14px;
+  border-radius: 4px;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  animation: toastAnim 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes toastAnim {
-  0% { opacity: 0; transform: translateY(8px) scale(0.95); }
-  15% { opacity: 1; transform: translateY(0) scale(1); }
-  80% { opacity: 1; transform: translateY(-4px); }
-  100% { opacity: 0; transform: translateY(-14px); }
+  0% { opacity: 0; transform: translateX(14px); }
+  12% { opacity: 1; transform: translateX(0); }
+  82% { opacity: 1; transform: translateX(0); }
+  100% { opacity: 0; transform: translateY(-8px); }
 }
 
 /* Lights Out Starting Gantry */
@@ -5925,11 +5929,18 @@ html, body {
 }
 
 /* =========================================================
-   WORLD CIRCUITS — FULLSCREEN ZERO-SCROLL F1 TV BROADCAST UI
+   WORLD CIRCUITS — FULL-BLEED F1 MANAGER / F1 TV BROADCAST UI
    ========================================================= */
+#view-fut {
+  max-width: none !important;
+  width: 100%;
+}
+
 #view-fut .fut-content.is-season-screen {
-  max-width: 1460px;
+  max-width: none !important;
+  width: 100%;
   font-family: "Titillium Web", "Inter", sans-serif;
+  font-weight: 400;
 }
 
 @media (min-width: 900px) {
@@ -5941,7 +5952,7 @@ html, body {
     height: calc(100vh - 48px);
     max-height: calc(100vh - 48px);
     overflow: hidden;
-    padding: 6px 14px 8px;
+    padding: 8px 16px 10px;
     display: flex;
     flex-direction: column;
   }
@@ -5957,13 +5968,13 @@ html, body {
   }
 }
 
-/* --- PRE-RACE SEASON HUB --- */
+/* --- PRE-RACE SEASON HUB (Full-Bleed, Clean F1 Typography) --- */
 .f1-hub-grid {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
-  gap: 10px;
+  grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+  gap: 12px;
   overflow: hidden;
 }
 
@@ -5971,22 +5982,23 @@ html, body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   overflow: hidden;
 }
 
 .f1-hero-card {
   flex: 1;
   min-height: 0;
-  background: rgba(12, 12, 18, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-top: 3px solid #e10600;
+  background: rgba(11, 13, 19, 0.84);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-top: 2px solid #e10600;
   border-radius: 4px;
-  padding: 16px 20px;
+  padding: 18px 22px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
   overflow: hidden;
 }
 
@@ -6003,7 +6015,7 @@ html, body {
   align-items: center;
   gap: 8px;
   font-size: 11px;
-  font-weight: 900;
+  font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: #fff;
@@ -6021,59 +6033,60 @@ html, body {
 
 .f1-meta-tag {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 400;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #c8cad4;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: #b4b9c7;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   padding: 2px 8px;
   border-radius: 2px;
 }
 
 .f1-hero-title-row {
   display: flex;
-  align-items: baseline;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 12px;
 }
 
 .f1-gp-name {
   margin: 0;
-  font-size: clamp(26px, 3vw, 38px);
-  font-weight: 900;
-  letter-spacing: 0.02em;
+  font-size: clamp(26px, 2.8vw, 38px);
+  font-weight: 600;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
-  line-height: 1.02;
+  line-height: 1.05;
   color: #ffffff;
 }
 
 .f1-gp-sub {
   font-size: 13px;
-  font-weight: 600;
-  color: #a6a9b6;
-  margin-top: 3px;
+  font-weight: 400;
+  color: #9ba1b2;
+  margin-top: 4px;
+  letter-spacing: 0.02em;
 }
 
 .f1-hero-mid {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
-  gap: 14px;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 16px;
   align-items: center;
 }
 
 .f1-track-preview-box {
   height: 100%;
-  min-height: 140px;
-  max-height: 230px;
-  background: rgba(6, 7, 11, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  min-height: 150px;
+  max-height: 280px;
+  background: rgba(7, 9, 14, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 4px;
-  padding: 12px;
+  padding: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -6083,17 +6096,17 @@ html, body {
 .f1-track-preview-box svg {
   width: 100%;
   height: 100%;
-  max-height: 200px;
+  max-height: 240px;
 }
 
 .f1-track-preview-label {
   position: absolute;
-  bottom: 7px;
-  right: 10px;
+  bottom: 8px;
+  right: 11px;
   font-family: "JetBrains Mono", monospace;
   font-size: 10.5px;
-  font-weight: 700;
-  color: #8f93a3;
+  font-weight: 500;
+  color: #8b92a3;
   letter-spacing: 0.06em;
 }
 
@@ -6104,11 +6117,11 @@ html, body {
 }
 
 .f1-brief-stat {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-left: 3px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-left: 2px solid rgba(255, 255, 255, 0.22);
   border-radius: 3px;
-  padding: 7px 10px;
+  padding: 8px 12px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -6121,16 +6134,16 @@ html, body {
 
 .f1-brief-k {
   font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
+  font-weight: 600;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #9da1b0;
+  color: #8f95a6;
 }
 
 .f1-brief-v {
   font-size: 13px;
-  font-weight: 800;
-  color: #fff;
+  font-weight: 600;
+  color: #eef1f7;
   text-align: right;
 }
 
@@ -6138,24 +6151,24 @@ html, body {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .f1-btn-start {
   flex: 1;
   background: #e10600;
-  border: 1px solid #ff332b;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   color: #fff;
   font-family: "Titillium Web", "Inter", sans-serif;
-  font-size: 15px;
-  font-weight: 900;
-  letter-spacing: 0.1em;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  padding: 11px 18px;
+  padding: 11px 20px;
   border-radius: 3px;
   cursor: pointer;
-  transition: background 0.14s ease, transform 0.1s ease;
+  transition: background 0.14s ease;
 }
 
 .f1-btn-start:hover {
@@ -6163,15 +6176,15 @@ html, body {
 }
 
 .f1-btn-secondary {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #eef0f6;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #dfe3ee;
   font-family: "Titillium Web", "Inter", sans-serif;
-  font-size: 12.5px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
-  padding: 11px 14px;
+  padding: 11px 16px;
   border-radius: 3px;
   cursor: pointer;
   white-space: nowrap;
@@ -6179,20 +6192,21 @@ html, body {
 }
 
 .f1-btn-secondary:hover {
-  background: rgba(255, 255, 255, 0.13);
-  border-color: rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
 /* Compact 5-round schedule strip under Hero */
 .f1-cal-strip {
   flex-shrink: 0;
-  background: rgba(12, 12, 18, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(11, 13, 19, 0.84);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 4px;
-  padding: 8px 10px;
+  padding: 9px 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
 
 .f1-cal-strip-head {
@@ -6200,23 +6214,23 @@ html, body {
   align-items: center;
   justify-content: space-between;
   font-size: 10.5px;
-  font-weight: 900;
+  font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #9da1b0;
+  color: #8f95a6;
 }
 
 .f1-cal-pills {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
+  gap: 8px;
 }
 
 .f1-cal-pill {
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 3px;
-  padding: 6px 8px;
+  padding: 7px 9px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -6225,23 +6239,23 @@ html, body {
 }
 
 .f1-cal-pill:hover {
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .f1-cal-pill.is-next {
-  background: rgba(225, 6, 0, 0.14);
-  border-color: #e10600;
+  background: rgba(225, 6, 0, 0.12);
+  border-color: rgba(225, 6, 0, 0.65);
 }
 
 .f1-cal-pill.is-done {
-  opacity: 0.62;
+  opacity: 0.58;
 }
 
 .f1-cal-r {
   font-family: "JetBrains Mono", monospace;
   font-size: 9.5px;
-  font-weight: 700;
-  color: #9da1b0;
+  font-weight: 500;
+  color: #8f95a6;
   display: flex;
   justify-content: space-between;
 }
@@ -6251,9 +6265,9 @@ html, body {
 }
 
 .f1-cal-n {
-  font-size: 11.5px;
-  font-weight: 800;
-  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  color: #f1f3f8;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -6264,15 +6278,16 @@ html, body {
   min-height: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 10px;
   overflow: hidden;
 }
 
 .f1-standings-panel {
   min-height: 0;
-  background: rgba(11, 11, 17, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  border-top: 3px solid #e10600;
+  background: rgba(11, 13, 19, 0.86);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-top: 2px solid #e10600;
   border-radius: 4px;
   display: flex;
   flex-direction: column;
@@ -6282,26 +6297,26 @@ html, body {
 .f1-panel-head {
   flex-shrink: 0;
   padding: 9px 12px;
-  background: #15151e;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.025);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
 .f1-panel-title {
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 11.5px;
+  font-weight: 600;
   letter-spacing: 0.11em;
   text-transform: uppercase;
-  color: #ffffff;
+  color: #e8ebf2;
 }
 
 .f1-panel-sub {
   font-family: "JetBrains Mono", monospace;
   font-size: 10px;
-  font-weight: 700;
-  color: #8f93a3;
+  font-weight: 500;
+  color: #838a9c;
 }
 
 .f1-standings-scroll {
@@ -6309,73 +6324,78 @@ html, body {
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
 }
 
 .f1-st-row {
   display: grid;
-  grid-template-columns: 24px 4px minmax(0, 1fr) auto;
+  grid-template-columns: 24px 3px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   padding: 5px 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-  font-size: 12px;
-  color: #e4e6ef;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+  font-size: 12.5px;
+  color: #dce0ea;
 }
 
 .f1-st-row.is-player {
-  background: rgba(225, 6, 0, 0.14);
+  background: rgba(225, 6, 0, 0.12);
 }
 
 .f1-pos-box {
   width: 22px;
   height: 18px;
   border-radius: 2px;
-  background: #ffffff;
-  color: #0b0b10;
+  background: rgba(255, 255, 255, 0.92);
+  color: #0b0d13;
   font-family: "JetBrains Mono", monospace;
-  font-size: 11px;
-  font-weight: 800;
+  font-size: 10.5px;
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
 .f1-st-row.is-out .f1-pos-box {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.1);
   color: #8e92a0;
 }
 
 .f1-team-stripe {
-  width: 3.5px;
-  height: 14px;
+  width: 3px;
+  height: 13px;
   border-radius: 1px;
 }
 
 .f1-st-name {
-  font-weight: 700;
+  font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.f1-st-row.is-player .f1-st-name {
+  font-weight: 600;
+  color: #ffffff;
+}
+
 .f1-st-pts {
   font-family: "JetBrains Mono", monospace;
   font-size: 11.5px;
-  font-weight: 800;
-  color: #ffffff;
+  font-weight: 600;
+  color: #f3f5fa;
   white-space: nowrap;
 }
 
 /* --- FULL 20-RACE CALENDAR MODAL --- */
 .f1-calendar-modal-card {
   width: 100%;
-  max-width: 860px;
+  max-width: 880px;
   max-height: 82vh;
-  background: #111118;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-top: 3px solid #e10600;
-  border-radius: 5px;
+  background: #101219;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 2px solid #e10600;
+  border-radius: 4px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -6390,13 +6410,13 @@ html, body {
   grid-template-columns: repeat(2, 1fr);
   gap: 8px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
 }
 
 .f1-cal-item {
-  background: #171721;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-left: 3px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-left: 2px solid rgba(255, 255, 255, 0.18);
   border-radius: 3px;
   padding: 8px 11px;
   display: flex;
@@ -6407,41 +6427,42 @@ html, body {
 
 .f1-cal-item.is-next {
   border-left-color: #e10600;
-  background: rgba(225, 6, 0, 0.14);
-  border-color: rgba(225, 6, 0, 0.45);
+  background: rgba(225, 6, 0, 0.12);
+  border-color: rgba(225, 6, 0, 0.4);
 }
 
 .f1-cal-item.is-done {
   border-left-color: #2ecc71;
-  opacity: 0.78;
+  opacity: 0.72;
 }
 
-/* --- LIVE RACE WEEKEND — AUTHENTIC F1 TV BROADCAST --- */
+/* --- LIVE RACE WEEKEND — F1 MANAGER / F1 TV HUD --- */
 .f1-top-strip {
   flex-shrink: 0;
-  background: rgba(11, 11, 17, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  border-bottom: 2px solid rgba(225, 6, 0, 0.65);
+  background: rgba(11, 13, 19, 0.88);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-bottom: 1.5px solid rgba(225, 6, 0, 0.55);
   border-radius: 4px;
-  padding: 6px 12px;
+  padding: 6px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: nowrap;
 }
 
 .f1-top-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
 }
 
 .f1-flag-pill {
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.1em;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   padding: 3px 9px;
   border-radius: 2px;
@@ -6456,18 +6477,18 @@ html, body {
 
 .f1-circuit-chip {
   font-size: 13px;
-  font-weight: 900;
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: #fff;
+  color: #f3f5fa;
   white-space: nowrap;
 }
 
 .f1-fl-chip {
   font-family: "JetBrains Mono", monospace;
-  font-size: 10.5px;
-  font-weight: 800;
-  background: #9c27b0;
+  font-size: 10px;
+  font-weight: 600;
+  background: rgba(156, 39, 176, 0.88);
   color: #fff;
   padding: 2px 7px;
   border-radius: 2px;
@@ -6476,8 +6497,8 @@ html, body {
 
 .f1-speed-group {
   display: inline-flex;
-  background: #0a0a10;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 3px;
   overflow: hidden;
 }
@@ -6485,35 +6506,37 @@ html, body {
 .f1-spd-btn {
   background: transparent;
   border: none;
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
-  color: #a9adbc;
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+  color: #9ba1b2;
   font-family: "JetBrains Mono", monospace;
   font-size: 11px;
-  font-weight: 700;
-  padding: 5px 8px;
+  font-weight: 500;
+  padding: 5px 9px;
   cursor: pointer;
 }
 
 .f1-spd-btn:last-child { border-right: none; }
 .f1-spd-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
-.f1-spd-btn.active-mode { background: #e10600; color: #fff; }
+.f1-spd-btn.active-mode { background: #e10600; color: #fff; font-weight: 700; }
 
+/* Main F1 Manager Stage: Slim Left Tower + Wide Full-Bleed Telemetry & Pit Wall */
 .f1-race-stage {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 274px minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: 262px minmax(0, 1fr);
+  gap: 10px;
   overflow: hidden;
 }
 
-/* F1 TV TIMING TOWER (Modeled directly on F1 TV Broadcast) */
+/* F1 TV TIMING TOWER */
 .f1-tower {
   min-height: 0;
   height: 100%;
-  background: rgba(10, 10, 15, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-top: 3px solid #e10600;
+  background: rgba(10, 12, 18, 0.86);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-top: 2px solid #e10600;
   border-radius: 4px;
   display: flex;
   flex-direction: column;
@@ -6522,37 +6545,37 @@ html, body {
 
 .f1-tower-head {
   flex-shrink: 0;
-  padding: 8px 10px 6px;
-  background: #14141d;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 7px 10px 6px;
+  background: rgba(255, 255, 255, 0.025);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
 }
 
 .f1-tower-lap-lbl {
-  font-size: 9.5px;
-  font-weight: 900;
-  letter-spacing: 0.22em;
-  color: #9da1b0;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  color: #8b92a3;
   line-height: 1;
 }
 
 .f1-tower-lap-num {
   font-family: "JetBrains Mono", monospace;
-  font-size: 17px;
-  font-weight: 800;
+  font-size: 16px;
+  font-weight: 600;
   color: #ffffff;
-  line-height: 1.1;
+  line-height: 1.15;
   margin-top: 2px;
 }
 
 .f1-tower-cols {
-  font-size: 9.5px;
-  font-weight: 800;
+  font-size: 9px;
+  font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #848899;
+  color: #7c8396;
 }
 
 .f1-tower-list {
@@ -6562,17 +6585,17 @@ html, body {
   display: flex;
   flex-direction: column;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
 
 .f1-tw-row {
   display: grid;
-  grid-template-columns: 22px 4px 36px 24px 1fr auto;
+  grid-template-columns: 22px 3px 36px 22px 1fr auto;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px;
-  min-height: 24px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+  padding: 2.5px 8px;
+  min-height: 23px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
   font-size: 12px;
   position: relative;
 }
@@ -6583,38 +6606,38 @@ html, body {
   left: 0;
   top: 2px;
   bottom: 2px;
-  width: 3px;
+  width: 2.5px;
   background: #b138dd;
 }
 
 .f1-tw-row.player-car {
-  background: rgba(56, 217, 192, 0.14);
+  background: rgba(56, 217, 192, 0.12);
 }
 
 .f1-tw-row.player-car.is-d2 {
-  background: rgba(245, 208, 97, 0.13);
+  background: rgba(245, 208, 97, 0.11);
 }
 
 .f1-tw-row.car-dnf {
-  background: rgba(255, 255, 255, 0.03);
-  color: #7d8190;
+  background: rgba(255, 255, 255, 0.02);
+  color: #6e7485;
 }
 
 .f1-tw-code {
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  color: #ffffff;
-  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: #f3f5fa;
+  font-size: 12px;
 }
 
 .f1-tw-row.car-dnf .f1-tw-code {
-  color: #888c9b;
+  color: #7c8294;
 }
 
 .f1-tw-delta {
   font-family: "JetBrains Mono", monospace;
-  font-size: 9.5px;
-  font-weight: 700;
+  font-size: 9px;
+  font-weight: 500;
   text-align: center;
 }
 
@@ -6625,16 +6648,16 @@ html, body {
 }
 
 .f1-tyre-ring {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 9.5px;
-  font-weight: 900;
-  background: #0d0d13;
-  border: 2px solid #ffffff;
+  font-size: 9px;
+  font-weight: 700;
+  background: #0b0d13;
+  border: 1.8px solid #ffffff;
   color: #ffffff;
   flex-shrink: 0;
 }
@@ -6647,49 +6670,51 @@ html, body {
 
 .f1-tw-wear {
   font-family: "JetBrains Mono", monospace;
-  font-size: 10px;
-  color: #9da1b0;
+  font-size: 9.5px;
+  font-weight: 400;
+  color: #9399aa;
 }
 
 .f1-tw-gap {
   font-family: "JetBrains Mono", monospace;
-  font-size: 11px;
-  font-weight: 700;
-  color: #eef0f6;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #e2e6f0;
   text-align: right;
-  min-width: 52px;
+  min-width: 50px;
 }
 
 .f1-tw-pit-tag {
   background: #d97706;
-  color: #0b0b10;
-  font-size: 9.5px;
-  font-weight: 900;
+  color: #0b0d13;
+  font-size: 9px;
+  font-weight: 700;
   padding: 1px 5px;
   border-radius: 2px;
 }
 
 .f1-tw-out-tag {
-  color: #8b8f9e;
-  font-weight: 800;
+  color: #7c8294;
+  font-weight: 600;
   letter-spacing: 0.08em;
 }
 
-/* RIGHT PIT WALL COLUMN */
+/* RIGHT PIT WALL COLUMN (F1 Manager Layout) */
 .f1-pitwall-col {
   min-height: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   overflow: hidden;
 }
 
 .f1-radar-stage {
   flex: 1;
-  min-height: 150px;
-  background: rgba(9, 10, 15, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  min-height: 170px;
+  background: rgba(8, 10, 16, 0.62);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 4px;
   position: relative;
   overflow: hidden;
@@ -6701,47 +6726,51 @@ html, body {
   display: block;
 }
 
+/* Slim floating Race Control & Team Orders bar */
 .f1-orders-strip {
   flex-shrink: 0;
-  background: rgba(12, 12, 18, 0.93);
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(11, 13, 19, 0.86);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 4px;
-  padding: 6px 10px;
+  padding: 5px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
 .f1-strip-lbl {
-  font-size: 10.5px;
-  font-weight: 900;
+  font-size: 10px;
+  font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #9da1b0;
+  color: #8f95a6;
 }
 
+/* Bottom D1 & D2 F1 Manager Consoles */
 .f1-cars-row {
   flex-shrink: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 10px;
 }
 
 .f1-car-console {
-  background: rgba(12, 13, 19, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  border-top: 2.5px solid var(--drv-col, #38d9c0);
+  background: rgba(11, 13, 19, 0.88);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-top: 2px solid var(--drv-col, #38d9c0);
   border-radius: 4px;
-  padding: 8px 10px;
+  padding: 8px 12px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 
 .f1-car-console.is-dnf {
-  opacity: 0.58;
+  opacity: 0.55;
   border-top-color: #e10600;
 }
 
@@ -6749,19 +6778,20 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
 }
 
 .f1-car-gapbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-family: "JetBrains Mono", monospace;
   font-size: 10px;
-  color: #aeb2c0;
-  background: rgba(255, 255, 255, 0.035);
-  padding: 3px 7px;
+  font-weight: 400;
+  color: #a3a9ba;
+  background: rgba(255, 255, 255, 0.03);
+  padding: 3px 8px;
   border-radius: 2px;
 }
 
@@ -6769,7 +6799,7 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: nowrap;
 }
 
@@ -6777,46 +6807,47 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 5px;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 3px;
-  padding: 4px 6px;
+  padding: 4px 7px;
   flex-wrap: wrap;
 }
 
 .f1-pit-line.has-plan {
-  border-color: rgba(245, 208, 97, 0.55);
-  background: rgba(245, 208, 97, 0.07);
+  border-color: rgba(245, 208, 97, 0.48);
+  background: rgba(245, 208, 97, 0.06);
 }
 
 .f1-log-ticker {
   flex-shrink: 0;
-  height: 56px;
-  background: rgba(9, 10, 15, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-left: 3px solid #e10600;
+  height: 46px;
+  background: rgba(9, 11, 16, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 2px solid #e10600;
   border-radius: 3px;
   padding: 4px 10px;
   overflow-y: auto;
   font-family: "JetBrains Mono", monospace;
-  font-size: 10.5px;
-  line-height: 1.4;
-  color: #b7bac7;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: #a7adbd;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
 
 .f1-finish-bar {
   flex-shrink: 0;
-  background: rgba(12, 13, 19, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-left: 3px solid #e10600;
+  background: rgba(11, 13, 19, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-left: 2px solid #e10600;
   border-radius: 4px;
-  padding: 10px 14px;
+  padding: 9px 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 .f1-podium-strip {
@@ -6826,8 +6857,8 @@ html, body {
 }
 
 .f1-pod-box {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 3px;
   padding: 6px 10px;
   display: flex;
@@ -6837,24 +6868,32 @@ html, body {
 }
 
 .f1-pod-box.p1 {
-  border-color: rgba(245, 208, 97, 0.55);
-  background: rgba(245, 208, 97, 0.08);
+  border-color: rgba(245, 208, 97, 0.5);
+  background: rgba(245, 208, 97, 0.07);
 }
 
-/* Sharper, non-AI flat broadcast buttons inside World Circuits */
+/* Refined flat F1 Manager controls inside World Circuits */
 .is-season-screen .rw-mini-btn {
-  border-radius: 3px;
+  border-radius: 2px;
   font-family: "Titillium Web", "Inter", sans-serif;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  background: #171822;
-  border-color: rgba(255, 255, 255, 0.14);
+  letter-spacing: 0.06em;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: #cfd4e2;
   box-shadow: none;
+}
+
+.is-season-screen .rw-mini-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
 }
 
 .is-season-screen .rw-mini-btn.active {
   background: #e10600;
   border-color: #e10600;
+  color: #ffffff;
   box-shadow: none;
 }
 
@@ -6875,31 +6914,589 @@ html, body {
 .is-season-screen .rw-mini-btn.active-pit {
   background: #d97706;
   border-color: #f59e0b;
+  color: #ffffff;
   box-shadow: none;
+}
+
+.is-season-screen .rw-meter-lbl,
+.is-season-screen .rw-ctrl-lbl {
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  color: #9ba1b2;
 }
 
 /* Darker, cleaner F1 Broadcast Radio & Minigame Modal */
 .rw-radio-card {
-  background: #111118 !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  border-top: 3px solid var(--radio-col, #e10600) !important;
-  border-radius: 5px !important;
+  background: #101219 !important;
+  border: 1px solid rgba(255, 255, 255, 0.13) !important;
+  border-top: 2px solid var(--radio-col, #e10600) !important;
+  border-radius: 4px !important;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.92) !important;
   font-family: "Titillium Web", "Inter", sans-serif;
 }
 
 .rw-radio-badge {
   border-radius: 2px !important;
+  font-weight: 600 !important;
+}
+
+.rw-radio-title {
+  font-weight: 600 !important;
 }
 
 .rw-radio-choice-btn {
-  border-radius: 4px !important;
-  background: #181924 !important;
-  border-color: rgba(255, 255, 255, 0.13) !important;
+  border-radius: 3px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border-color: rgba(255, 255, 255, 0.11) !important;
+  font-weight: 500 !important;
 }
 
 .rw-radio-choice-btn:hover {
-  background: #222434 !important;
+  background: rgba(255, 255, 255, 0.09) !important;
+}
+
+/* =========================================================
+   F1 TV PRE-RACE BROADCAST INTRO (POST-QUALIFYING)
+   ========================================================= */
+.f1tv-bc-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  background: #07080d;
+  color: #f3f5fa;
+  font-family: "Titillium Web", "Inter", sans-serif;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: f1tvFadeIn 0.35s ease;
+}
+
+@keyframes f1tvFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.f1tv-bc-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.f1tv-bc-bg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.46) contrast(1.08) saturate(0.95);
+  transform: scale(1.04);
+  animation: f1tvKenBurns 11s ease-out forwards;
+}
+
+.f1tv-bc-bg.is-moment img {
+  filter: brightness(0.68) contrast(1.06) saturate(1.02);
+}
+
+@keyframes f1tvKenBurns {
+  0% { transform: scale(1.02) translate3d(0, 0, 0); }
+  100% { transform: scale(1.1) translate3d(-1.5%, -1%, 0); }
+}
+
+.f1tv-bc-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(180deg, rgba(7, 8, 13, 0.82) 0%, rgba(7, 8, 13, 0.28) 38%, rgba(7, 8, 13, 0.55) 70%, rgba(7, 8, 13, 0.96) 100%),
+    radial-gradient(circle at 50% 44%, transparent 25%, rgba(5, 6, 10, 0.72) 100%);
+}
+
+/* Top F1 TV Live Broadcast Bug */
+.f1tv-bc-topbar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 28px;
+}
+
+.f1tv-live-bug {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(10, 12, 18, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-left: 3px solid #e10600;
+  padding: 5px 12px;
+  border-radius: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.f1tv-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e10600;
+  animation: f1tvPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes f1tvPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.8); }
+}
+
+.f1tv-act-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.f1tv-act-tab {
+  background: rgba(10, 12, 18, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #9ba1b2;
+  font-family: "Titillium Web", "Inter", sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 5px 12px;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.f1tv-act-tab:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.f1tv-act-tab.active {
+  background: rgba(225, 6, 0, 0.9);
+  border-color: #e10600;
+  color: #fff;
+}
+
+.f1tv-skip-btn {
+  background: rgba(15, 17, 24, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #e2e6f0;
+  font-family: "Titillium Web", "Inter", sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 6px 14px;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.f1tv-skip-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+/* Broadcast Main Stage */
+.f1tv-bc-stage {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0 36px 26px;
+}
+
+/* ACT 1: 3D-Perspective Circuit Showcase */
+.f1tv-3d-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  perspective: 1100px;
+}
+
+.f1tv-3d-plane {
+  width: min(640px, 78vw);
+  height: min(400px, 48vh);
+  transform: rotateX(50deg) rotateZ(-8deg);
+  transform-style: preserve-3d;
+  position: relative;
+  animation: f1tvPlaneFloat 6s ease-in-out infinite alternate;
+}
+
+@keyframes f1tvPlaneFloat {
+  0% { transform: rotateX(52deg) rotateZ(-10deg) translateY(0px); }
+  100% { transform: rotateX(46deg) rotateZ(-4deg) translateY(-8px); }
+}
+
+.f1tv-3d-grid {
+  position: absolute;
+  inset: -12%;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at center, black 35%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse at center, black 35%, transparent 75%);
+  border-radius: 50%;
+}
+
+.f1tv-3d-svg {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 22px 18px rgba(0, 0, 0, 0.78));
+}
+
+.f1tv-sector-chips {
+  position: absolute;
+  top: 12px;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.f1tv-sec-chip {
+  background: rgba(11, 13, 19, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-left: 3px solid rgba(255, 255, 255, 0.25);
+  padding: 5px 12px;
+  border-radius: 2px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  color: #a6adbe;
+  transition: all 0.25s ease;
+}
+
+.f1tv-sec-chip.lit-1 { border-left-color: #e10600; color: #fff; background: rgba(225, 6, 0, 0.18); }
+.f1tv-sec-chip.lit-2 { border-left-color: #38d9c0; color: #fff; background: rgba(56, 217, 192, 0.16); }
+.f1tv-sec-chip.lit-3 { border-left-color: #f5d061; color: #fff; background: rgba(245, 208, 97, 0.16); }
+
+/* Lower-Third F1 TV Broadcast Banner */
+.f1tv-lower-third {
+  background: rgba(10, 12, 18, 0.88);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-left: 4px solid #e10600;
+  border-radius: 3px;
+  padding: 16px 24px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  animation: f1tvSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes f1tvSlideUp {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.f1tv-lt-kicker {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #e10600;
+  margin-bottom: 3px;
+}
+
+.f1tv-lt-title {
+  margin: 0;
+  font-size: clamp(24px, 3vw, 38px);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  line-height: 1.06;
+  color: #ffffff;
+}
+
+.f1tv-lt-desc {
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 400;
+  color: #c8cddb;
+  max-width: 720px;
+  line-height: 1.45;
+}
+
+.f1tv-telemetry-strip {
+  display: flex;
+  gap: 18px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.f1tv-tel-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  padding-left: 14px;
+}
+
+.f1tv-tel-k {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8890a4;
+}
+
+.f1tv-tel-v {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+/* ACT 3: Official F1 TV Starting Grid */
+.f1tv-grid-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: center;
+}
+
+.f1tv-grid-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 10px;
+}
+
+.f1tv-pole-callout {
+  background: rgba(12, 14, 21, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-left: 3px solid #f5d061;
+  padding: 7px 14px;
+  border-radius: 2px;
+  text-align: right;
+}
+
+.f1tv-grid-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 24px;
+  max-height: 54vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.f1tv-grid-row {
+  display: grid;
+  grid-template-columns: 30px 4px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  background: rgba(12, 14, 21, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+  opacity: 0;
+  transform: translateX(-14px);
+  animation: f1tvRowIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes f1tvRowIn {
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.f1tv-grid-row.is-d1 {
+  background: rgba(56, 217, 192, 0.14);
+  border-color: rgba(56, 217, 192, 0.5);
+}
+
+.f1tv-grid-row.is-d2 {
+  background: rgba(245, 208, 97, 0.13);
+  border-color: rgba(245, 208, 97, 0.5);
+}
+
+.f1tv-grid-team {
+  font-size: 11px;
+  color: #8f96a8;
+  white-space: nowrap;
+}
+
+.f1tv-grid-gap {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #dfe4f0;
+  min-width: 58px;
+  text-align: right;
+}
+
+/* Broadcast Bottom Timeline Progress */
+.f1tv-bc-footer {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 36px 16px;
+  gap: 16px;
+}
+
+.f1tv-progress-track {
+  flex: 1;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.f1tv-progress-fill {
+  height: 100%;
+  background: #e10600;
+  width: 0%;
+  transition: width 0.12s linear;
+}
+
+/* =========================================================
+   POST-RACE PODIUM & REWARDS POPUP MODAL
+   ========================================================= */
+.f1-postrace-card {
+  width: 100%;
+  max-width: 780px;
+  background: #101219;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 3px solid #e10600;
+  border-radius: 4px;
+  overflow: hidden;
+  font-family: "Titillium Web", "Inter", sans-serif;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.9);
+  animation: f1tvSlideUp 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.f1-pr-head {
+  padding: 16px 22px 14px;
+  background: rgba(255, 255, 255, 0.025);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.f1-pr-body {
+  padding: 18px 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 3-Step Official Broadcast Podium */
+.f1-podium-stage {
+  display: grid;
+  grid-template-columns: 1fr 1.12fr 1fr;
+  gap: 10px;
+  align-items: end;
+}
+
+.f1-pod-step {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 3px solid var(--pod-col, #8b92a3);
+  border-radius: 3px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+}
+
+.f1-pod-step.step-1 {
+  padding: 18px 14px 14px;
+  background: rgba(245, 208, 97, 0.07);
+  border-color: rgba(245, 208, 97, 0.35);
+  border-top-color: #f5d061;
+}
+
+.f1-pod-rank {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #9ba1b2;
+}
+
+.f1-pod-step.step-1 .f1-pod-rank {
+  color: #f5d061;
+}
+
+.f1-pod-drv {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.f1-pod-tm {
+  font-size: 11px;
+  color: #9ba1b2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Your Team D1 & D2 Results Row */
+.f1-pr-drivers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.f1-pr-drv-card {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 3px solid var(--drv-col, #38d9c0);
+  border-radius: 3px;
+  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.f1-pr-rewards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.f1-pr-reward-box {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.f1-pr-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 @media (max-width: 960px) {
@@ -6907,11 +7504,19 @@ html, body {
   .f1-hub-right,
   .f1-race-stage,
   .f1-cars-row,
-  .f1-calendar-list {
+  .f1-calendar-list,
+  .f1tv-grid-cols,
+  .f1-podium-stage,
+  .f1-pr-drivers,
+  .f1-pr-rewards {
     grid-template-columns: 1fr;
   }
   .f1-cal-pills {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .f1tv-lower-third {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 
