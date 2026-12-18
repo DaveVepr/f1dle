@@ -2356,9 +2356,46 @@
   let rwRafId = null;
   let rwMinigameRaf = null;
   let rwMinigameTimer = null;
+  let rwBroadcastRaf = null;
+  let rwBroadcastTimer = null;
   let rwLastFrameTs = 0;
   let rwLastHudTs = 0;
   let seasonScreen = "hub"; // hub | weekend
+
+  const CIRCUIT_HERITAGE = {
+    monza: { firstGp: 1950, corners: 11, record: "1:21.046 (Barrichello, 2004)", year: 2019, moment: "Leclerc Holds Off Mercedes for Tifosi Glory", desc: "Under relentless pressure from both Silver Arrows for 53 laps, Charles Leclerc delivered Ferrari's first Monza victory in nine years before a sea of red.", photo: "assets/moments/monza.jpg" },
+    silverstone: { firstGp: 1950, corners: 18, record: "1:27.097 (Verstappen, 2020)", year: 2024, moment: "Hamilton's Record Ninth Home Victory", desc: "Through changing British skies at the birthplace of Formula 1, Lewis Hamilton mastered late-race slicks to claim an unprecedented ninth win at Silverstone.", photo: "assets/moments/silverstone.jpg" },
+    monaco: { firstGp: 1950, corners: 19, record: "1:12.909 (Hamilton, 2021)", year: 2013, moment: "Armco Precision Through Monte Carlo", desc: "On the unforgiving streets of the Principality, millimeters separate pole glory from the barriers through Swimming Pool, Casino Square, and Rascasse.", photo: "assets/moments/monaco.jpg" },
+    spa: { firstGp: 1950, corners: 19, record: "1:44.701 (Perez, 2024)", year: 2000, moment: "Häkkinen's Zonta Split Up Kemmel Straight", desc: "Flat out through Eau Rouge and Raidillon at 300 km/h, Mika Häkkinen split Ricardo Zonta's BAR to outbrake Michael Schumacher into Les Combes.", photo: "assets/moments/spa.jpg" },
+    suzuka: { firstGp: 1987, corners: 18, record: "1:30.983 (Hamilton, 2019)", year: 2005, moment: "Räikkönen's Last-Lap Charge From P17", desc: "Around Suzuka's legendary figure-of-eight, Kimi Räikkönen carved through the entire field before sweeping around the outside of Turn 1 on the final lap.", photo: "assets/moments/suzuka.jpg" },
+    interlagos: { firstGp: 1973, corners: 15, record: "1:10.540 (Bottas, 2018)", year: 2006, moment: "Massa Wins Home GP in Brazilian Colors", desc: "Wearing green and yellow overalls in São Paulo, Felipe Massa became the first Brazilian since Ayrton Senna to triumph at Interlagos.", photo: "assets/moments/interlagos.jpg" },
+    redbullring: { firstGp: 1970, corners: 10, record: "1:05.619 (Sainz, 2020)", year: 2022, moment: "Leclerc Battles Sticking Throttle to Win", desc: "High in the Styrian mountains, Charles Leclerc passed Max Verstappen three times on track and nursed a sticking accelerator home for victory.", photo: "assets/moments/redbullring.jpg" },
+    hungaroring: { firstGp: 1986, corners: 14, record: "1:16.627 (Hamilton, 2020)", year: 2003, moment: "Alonso Becomes F1's Youngest Winner", desc: "On a scorching Budapest afternoon, a 22-year-old Fernando Alonso dominated from pole and lapped Michael Schumacher to announce a new era.", photo: "assets/moments/hungaroring.jpg" },
+    zandvoort: { firstGp: 1952, corners: 14, record: "1:11.097 (Hamilton, 2021)", year: 1968, moment: "Classic Dunes & Steeply Banked Corners", desc: "Carved into the North Sea coastal dunes, Zandvoort's flowing blind crests and 18-degree Hugenholtz and Luyendyk banking reward total commitment.", photo: "assets/moments/zandvoort.jpg" },
+    imola: { firstGp: 1980, corners: 19, record: "1:15.484 (Hamilton, 2020)", year: 1989, moment: "Senna & Prost Ignited Their Greatest Rivalry", desc: "At Tosa corner on the restart of the 1989 San Marino Grand Prix, Ayrton Senna dove past Alain Prost — sparking Formula 1's most famous duel.", photo: "assets/moments/imola.jpg" },
+    baku: { firstGp: 2016, corners: 20, record: "1:43.009 (Leclerc, 2019)", year: 2017, moment: "Chaos Along the 2.2 km Caspian Straight", desc: "Threading the 7.6-metre Castle Section before a flat-out slipstream battle to Turn 1, Baku consistently delivers F1's wildest late-race restarts.", photo: "assets/moments/baku.jpg" },
+    marinabay: { firstGp: 2008, corners: 19, record: "1:34.486 (Ricciardo, 2024)", year: 2012, moment: "Formula 1's Original Night Spectacle", desc: "Under 1,600 floodlights against the Marina Bay skyline, extreme cockpit heat and relentless 90-degree walls push drivers to their physical limit.", photo: "assets/moments/marinabay.jpg" },
+    yasmarina: { firstGp: 2009, corners: 16, record: "1:25.637 (Magnussen, 2024)", year: 2021, moment: "Twilight Finale Beneath Yas Island", desc: "Starting in desert sunset and finishing under floodlights, Yas Marina has hosted some of the most dramatic title deciders in modern F1 history.", photo: "assets/moments/yasmarina.jpg" },
+    montreal: { firstGp: 1978, corners: 14, record: "1:13.078 (Bottas, 2019)", year: 2011, moment: "Button's Four-Hour Rain Epic at Wall of Champions", desc: "Six pit stops, a red flag, and last place on lap 40 — yet Jenson Button hunted down Sebastian Vettel on the final lap in Montreal.", photo: "assets/moments/montreal.jpg" },
+    cota: { firstGp: 2012, corners: 20, record: "1:36.169 (Leclerc, 2019)", year: 2018, moment: "Räikkönen's Final F1 Victory in Austin", desc: "Climbing 41 metres up into the blind Turn 1 crest before the sweeping Maggotts-inspired esses, COTA produced Kimi Räikkönen's emotional 21st win.", photo: "assets/moments/cota.jpg" },
+    mexico: { firstGp: 1963, corners: 17, record: "1:17.774 (Bottas, 2021)", year: 2017, moment: "Thin Air & Roaring Foro Sol Stadium", desc: "At 2,200 metres above sea level, reduced air density slashes downforce and pushes power units to the brink inside a deafening baseball stadium.", photo: "assets/moments/mexico.jpg" },
+    vegas: { firstGp: 2023, corners: 17, record: "1:34.876 (Norris, 2024)", year: 2023, moment: "340 km/h Down the Neon Las Vegas Strip", desc: "Cold midnight asphalt and a 1.9 km full-throttle blast past iconic casinos turned the Las Vegas Strip into a high-speed slipstream thriller.", photo: "assets/moments/vegas.jpg" },
+    miami: { firstGp: 2022, corners: 19, record: "1:29.708 (Verstappen, 2023)", year: 2024, moment: "Norris Breaks Through for Maiden Victory", desc: "Winding around Hard Rock Stadium with high-speed chicanes and heavy braking zones, Miami delivered Lando Norris's long-awaited first GP win.", photo: "assets/moments/miami.jpg" },
+    jeddah: { firstGp: 2021, corners: 27, record: "1:30.734 (Hamilton, 2021)", year: 2021, moment: "F1's Fastest Street Circuit Under Lights", desc: "Twenty-seven blind, wall-lined sweeps along the Red Sea at average speeds over 250 km/h make Jeddah one of the fiercest qualifying tests on earth.", photo: "assets/circuits/jeddah.jpg" },
+    lusail: { firstGp: 2021, corners: 16, record: "1:22.384 (Norris, 2024)", year: 2023, moment: "Relentless High-G Floodlit Desert Sweeps", desc: "Built for flowing corner speed, Lusail's triple right-hander punishes front-left tyres and demands razor-sharp pit wall strategy.", photo: "assets/circuits/lusail.jpg" },
+    bahrain: { firstGp: 2004, corners: 15, record: "1:31.447 (de la Rosa, 2005)", year: 2014, moment: "Duel in the Desert Under Sakhir Lights", desc: "Abrasive desert tarmac and heavy traction zones out of Turn 1 and Turn 10 set up the iconic wheel-to-wheel Hamilton vs Rosberg battle.", photo: "assets/moments/bahrain.jpg" },
+    albertpark: { firstGp: 1996, corners: 14, record: "1:19.813 (Leclerc, 2024)", year: 2009, moment: "Brawn GP's Fairy-Tale Debut 1–2", desc: "Rescued weeks before the season opener, Jenson Button and Rubens Barrichello stunned the paddock with a fairytale 1–2 finish around Albert Park Lake.", photo: "assets/circuits/albertpark.jpg" },
+    barcelona: { firstGp: 1991, corners: 14, record: "1:16.330 (Verstappen, 2023)", year: 2016, moment: "Verstappen's Historic First Win at Age 18", desc: "The ultimate aerodynamic benchmark of Formula 1 witnessed 18-year-old Max Verstappen hold off Kimi Räikkönen on his Red Bull debut.", photo: "assets/moments/barcelona.jpg" },
+    shanghai: { firstGp: 2004, corners: 16, record: "1:32.238 (Schumacher, 2004)", year: 2006, moment: "Schumacher's 91st & Final GP Triumph", desc: "Featuring the famous tightening snail of Turn 1 and a 1.17 km back straight, Shanghai staged Michael Schumacher's masterclass 91st victory.", photo: "assets/moments/shanghai.jpg" },
+    hockenheim: { firstGp: 1970, corners: 17, record: "1:13.780 (Räikkönen, 2004)", year: 2019, moment: "Rain-Soaked Chaos in the Motodrom", desc: "Into the cauldron of the Sachs Kurve stadium section, sudden German downpours turned Hockenheim into an unforgettable survival thriller.", photo: "assets/moments/hockenheim.jpg" },
+    nurburgring: { firstGp: 1951, corners: 15, record: "1:28.139 (Verstappen, 2020)", year: 2007, moment: "Eifel Mountain Weather Strikes Without Warning", desc: "Nestled in the unpredictable Eifel forests, a sudden cloudburst at Turn 1 once sent six cars aquaplaning off on the very same lap.", photo: "assets/moments/nurburgring.jpg" },
+    sepang: { firstGp: 1999, corners: 15, record: "1:34.080 (Vettel, 2017)", year: 2016, moment: "Tropical Monsoons & High-Speed Sweeps", desc: "Wide overtaking hairpins and blistering equatorial heat made Sepang a legendary proving ground for tyre strategy and power unit reliability.", photo: "assets/moments/sepang.jpg" },
+    istanbul: { firstGp: 2005, corners: 14, record: "1:24.770 (Montoya, 2005)", year: 2020, moment: "Hamilton Seals Seventh World Title in the Wet", desc: "Home to the iconic quad-apex Turn 8, slick freshly laid asphalt turned Istanbul Park into an ice rink where Hamilton clinched title number seven.", photo: "assets/moments/istanbul.jpg" },
+    portimao: { firstGp: 2020, corners: 15, record: "1:18.750 (Hamilton, 2020)", year: 2020, moment: "Rollercoaster Blind Crests of the Algarve", desc: "Plunging downhill crests and zero-grip opening laps saw Kimi Räikkönen overtake ten cars on Lap 1 around Portugal's dramatic rollercoaster.", photo: "assets/moments/portimao.jpg" },
+    mugello: { firstGp: 2020, corners: 15, record: "1:18.833 (Hamilton, 2020)", year: 2020, moment: "Ferrari's 1,000th Grand Prix in Tuscany", desc: "Framed by rolling Tuscan hills, Mugello's non-stop flat-out Arrabbiata sweeps tested necks and bravery in a red-flag-filled thriller.", photo: "assets/moments/mugello.jpg" },
+    paulricard: { firstGp: 1971, corners: 15, record: "1:32.740 (Vettel, 2019)", year: 2021, moment: "Two-Stop Undercut Masterclass in Provence", desc: "Down the Mistral Straight into the sweeping Signes right-hander, a bold late second pit stop sealed victory with two laps remaining.", photo: "assets/circuits/paulricard.jpg" },
+    kyalami: { firstGp: 1967, corners: 16, record: "1:17.578 (Mansell, 1992)", year: 1992, moment: "Highveld Altitude & Classic Speed", desc: "Set on South Africa's Highveld plateau, Kyalami's fast downhill sweepers and golden-era heritage remain beloved across Formula 1.", photo: "assets/moments/kyalami.jpg" },
+  };
 
   function stopRaceLoop() {
     if (rwRafId) {
@@ -2378,7 +2415,19 @@
     }
   }
 
+  function stopBroadcastIntro() {
+    if (rwBroadcastRaf) {
+      cancelAnimationFrame(rwBroadcastRaf);
+      rwBroadcastRaf = null;
+    }
+    if (rwBroadcastTimer) {
+      clearTimeout(rwBroadcastTimer);
+      rwBroadcastTimer = null;
+    }
+  }
+
   function clearOverlayHost() {
+    stopBroadcastIntro();
     const host = document.getElementById("rw-radio-host");
     if (host) host.innerHTML = "";
   }
@@ -2673,6 +2722,263 @@
     if (sfx) gotPole && sfx.poleFanfare ? sfx.poleFanfare() : sfx.correct();
     if (gotPole) addPoints(20, "F1 Pole Position!");
     renderSeasonTab();
+    playPreRaceBroadcast(0);
+  }
+
+  function playPreRaceBroadcast(startAct = 0) {
+    if (!rw || rw.phase !== "grid_ready") return;
+    const host = document.getElementById("rw-radio-host");
+    if (!host) return;
+    stopBroadcastIntro();
+
+    const c = rw.circuit;
+    const CIRCUIT_ORIG_PHOTO = {
+      spa: "assets/circuit_aerial_forest.jpg",
+      monaco: "assets/circuit_aerial_harbor.jpg",
+      marinabay: "assets/circuit_aerial_city_night.jpg",
+      yasmarina: "assets/circuit_aerial_desert_night.jpg",
+    };
+    const circuitPhoto = CIRCUIT_ORIG_PHOTO[c.id] || `assets/circuits/${c.id}.jpg`;
+    const h = CIRCUIT_HERITAGE[c.id] || {
+      firstGp: 1990,
+      corners: 15,
+      record: "1:20.000",
+      year: 2023,
+      moment: `${c.short} Grand Prix Heritage`,
+      desc: `A classic test of racecraft, tyre management, and pit wall precision at ${c.name || c.short}.`,
+      photo: circuitPhoto,
+    };
+    const momentPhoto = h.photo || circuitPhoto;
+    const sortedGrid = rw.cars.slice().sort((a, b) => a.gridPos - b.gridPos);
+    const poleCar = sortedGrid[0];
+    const ACT_DURATIONS = [5400, 5200, 6200]; // ms per act
+    let curAct = startAct;
+
+    const closeBroadcast = () => {
+      stopBroadcastIntro();
+      clearOverlayHost();
+    };
+
+    const renderAct = (actIdx) => {
+      stopBroadcastIntro();
+      if (!rw || rw.phase !== "grid_ready") {
+        closeBroadcast();
+        return;
+      }
+      curAct = actIdx;
+
+      const isAct0 = actIdx === 0;
+      const isAct1 = actIdx === 1;
+      const isAct2 = actIdx === 2;
+      const bgImgSrc = isAct1 ? momentPhoto : circuitPhoto;
+
+      let stageHtml = "";
+      if (isAct0) {
+        stageHtml = `
+          <div class="f1tv-3d-wrap">
+            <div class="f1tv-3d-plane">
+              <div class="f1tv-3d-grid"></div>
+              <svg class="f1tv-3d-svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+                <defs>
+                  <filter id="f1tv-glow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="7" result="blur" />
+                    <feMerge>
+                      <feMergeNode in="blur" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
+                </defs>
+                <path d="${esc(c.svgPath)}" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="${esc(c.svgPath)}" fill="none" stroke="rgba(16,19,28,0.95)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" />
+                <path id="f1tv-3d-trace" d="${esc(c.svgPath)}" fill="none" stroke="#e10600" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" filter="url(#f1tv-glow)" />
+                <circle id="f1tv-3d-halo" cx="500" cy="500" r="24" fill="rgba(225,6,0,0.32)" />
+                <circle id="f1tv-3d-dot" cx="500" cy="500" r="10" fill="#ffffff" stroke="#e10600" stroke-width="4" />
+              </svg>
+            </div>
+            <div class="f1tv-sector-chips">
+              <div class="f1tv-sec-chip" id="f1tv-sec-1">SECTOR 1 • HIGH SPEED</div>
+              <div class="f1tv-sec-chip" id="f1tv-sec-2">SECTOR 2 • TECHNICAL</div>
+              <div class="f1tv-sec-chip" id="f1tv-sec-3">SECTOR 3 • FINAL CHICANE</div>
+            </div>
+          </div>
+
+          <div class="f1tv-lower-third">
+            <div>
+              <div class="f1tv-lt-kicker">FORMULA 1 GRAND PRIX • SEASON ${state.season} • ROUND ${state.raceIdx + 1} / 20</div>
+              <h2 class="f1tv-lt-title">${c.flag} ${esc(c.name || c.short)}</h2>
+              <div class="f1tv-lt-desc">${esc(c.country)} • ${rw.isStreet ? "Street Circuit" : "Permanent Autodrome"} • Forecast: ${esc(rw.weather.label)}</div>
+            </div>
+            <div class="f1tv-telemetry-strip">
+              <div class="f1tv-tel-item"><span class="f1tv-tel-k">Circuit Length</span><span class="f1tv-tel-v">${c.len} km</span></div>
+              <div class="f1tv-tel-item"><span class="f1tv-tel-k">Race Distance</span><span class="f1tv-tel-v">${rw.totalLaps} Laps</span></div>
+              <div class="f1tv-tel-item"><span class="f1tv-tel-k">Corners</span><span class="f1tv-tel-v">${h.corners}</span></div>
+              <div class="f1tv-tel-item"><span class="f1tv-tel-k">First GP</span><span class="f1tv-tel-v">${h.firstGp}</span></div>
+            </div>
+          </div>
+        `;
+      } else if (isAct1) {
+        stageHtml = `
+          <div style="flex:1;"></div>
+          <div class="f1tv-lower-third">
+            <div>
+              <div class="f1tv-lt-kicker">F1 ARCHIVE • ICONIC MOMENT • ${h.year}</div>
+              <h2 class="f1tv-lt-title">${esc(h.moment)}</h2>
+              <div class="f1tv-lt-desc">${esc(h.desc)}</div>
+            </div>
+            <div class="f1tv-telemetry-strip">
+              <div class="f1tv-tel-item"><span class="f1tv-tel-k">Lap Record</span><span class="f1tv-tel-v" style="font-size:12.5px;">${esc(h.record)}</span></div>
+              <div class="f1tv-tel-item"><span class="f1tv-tel-k">Min Pit Stops</span><span class="f1tv-tel-v">${rw.mandatoryStops} Mandatory</span></div>
+            </div>
+          </div>
+        `;
+      } else {
+        const leftRows = sortedGrid.slice(0, 10);
+        const rightRows = sortedGrid.slice(10, 20);
+        const renderGridRow = (car, idx) => {
+          const delayMs = idx * 55;
+          const isD1 = car.key === "D1";
+          const isD2 = car.key === "D2";
+          const gapStr = car.gridPos === 1 ? "POLE" : `+${(car.qualiGap || 0).toFixed(3)}s`;
+          return `
+            <div class="f1tv-grid-row ${isD1 ? "is-d1" : ""} ${isD2 ? "is-d2" : ""}" style="animation-delay:${delayMs}ms;">
+              <span class="f1-pos-box">${car.gridPos}</span>
+              <span class="f1-team-stripe" style="background:${car.color};"></span>
+              <span style="font-weight:${car.isPlayer ? "600" : "400"};color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(car.name)}${car.isPlayer ? ` <span style="font-size:10px;color:${car.color};margin-left:4px;">${car.key}</span>` : ""}</span>
+              <span class="f1tv-grid-team">${esc(car.team)}</span>
+              <span class="f1tv-grid-gap">${gapStr}</span>
+            </div>
+          `;
+        };
+        stageHtml = `
+          <div class="f1tv-grid-stage">
+            <div class="f1tv-grid-header">
+              <div>
+                <div class="f1tv-lt-kicker">OFFICIAL FIA CLASSIFICATION • ${esc(c.short.toUpperCase())}</div>
+                <h2 class="f1tv-lt-title">Starting Grid</h2>
+              </div>
+              ${
+                poleCar
+                  ? `<div class="f1tv-pole-callout">
+                       <div style="font-size:10px;letter-spacing:0.14em;color:#f5d061;text-transform:uppercase;">Pole Position</div>
+                       <div style="font-size:16px;font-weight:600;color:#fff;">${esc(poleCar.name)}</div>
+                       <div style="font-size:11px;color:#9ba1b2;">${esc(poleCar.team)}</div>
+                     </div>`
+                  : ""
+              }
+            </div>
+            <div class="f1tv-grid-cols">
+              <div style="display:flex;flex-direction:column;gap:5px;">
+                ${leftRows.map((car, i) => renderGridRow(car, i)).join("")}
+              </div>
+              <div style="display:flex;flex-direction:column;gap:5px;padding-top:12px;">
+                ${rightRows.map((car, i) => renderGridRow(car, i + 10)).join("")}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      host.innerHTML = `
+        <div class="f1tv-bc-overlay" id="f1tv-bc-overlay">
+          <div class="f1tv-bc-bg ${isAct1 ? "is-moment" : ""}">
+            <img src="${esc(bgImgSrc)}" alt="${esc(c.short)}" onerror="this.src='${esc(circuitPhoto)}';" />
+          </div>
+          <div class="f1tv-bc-scrim"></div>
+
+          <div class="f1tv-bc-topbar">
+            <div class="f1tv-live-bug">
+              <span class="f1tv-live-dot"></span>
+              <span>F1 TV LIVE • PRE-RACE BUILD-UP</span>
+            </div>
+            <div class="f1tv-act-tabs">
+              <button type="button" class="f1tv-act-tab ${isAct0 ? "active" : ""}" data-bc-act="0">01 Circuit</button>
+              <button type="button" class="f1tv-act-tab ${isAct1 ? "active" : ""}" data-bc-act="1">02 Heritage</button>
+              <button type="button" class="f1tv-act-tab ${isAct2 ? "active" : ""}" data-bc-act="2">03 Starting Grid</button>
+            </div>
+            <button type="button" class="f1tv-skip-btn" id="f1tv-skip-btn">${isAct2 ? "Proceed to Grid →" : "Skip Broadcast →"}</button>
+          </div>
+
+          <div class="f1tv-bc-stage">${stageHtml}</div>
+
+          <div class="f1tv-bc-footer">
+            <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#8e95a6;white-space:nowrap;">${isAct0 ? "TRACK TELEMETRY FLY-BY" : isAct1 ? `ARCHIVE ${h.year} • ${c.short.toUpperCase()}` : "FORMATION LAP READY"}</span>
+            <div class="f1tv-progress-track"><div class="f1tv-progress-fill" id="f1tv-prog-fill"></div></div>
+            ${
+              isAct2
+                ? `<button type="button" class="f1-btn-start" id="f1tv-go-grid" style="flex:0 0 auto;padding:8px 18px;font-size:12.5px;">Proceed to Lights Out →</button>`
+                : `<button type="button" class="f1tv-skip-btn" id="f1tv-next-act" style="padding:5px 12px;font-size:11px;">Next →</button>`
+            }
+          </div>
+        </div>
+      `;
+
+      const skipBtn = document.getElementById("f1tv-skip-btn");
+      if (skipBtn) skipBtn.addEventListener("click", closeBroadcast);
+      const goGridBtn = document.getElementById("f1tv-go-grid");
+      if (goGridBtn) goGridBtn.addEventListener("click", closeBroadcast);
+      const nextActBtn = document.getElementById("f1tv-next-act");
+      if (nextActBtn) nextActBtn.addEventListener("click", () => renderAct(curAct + 1));
+      host.querySelectorAll("[data-bc-act]").forEach((btn) => {
+        btn.addEventListener("click", () => renderAct(Number(btn.dataset.bcAct)));
+      });
+
+      // Animate progress bar + 3D circuit telemetry dot & racing line draw
+      const dur = ACT_DURATIONS[actIdx] || 5000;
+      const startTs = performance.now();
+      const tracePath = isAct0 ? document.getElementById("f1tv-3d-trace") : null;
+      const dotEl = isAct0 ? document.getElementById("f1tv-3d-dot") : null;
+      const haloEl = isAct0 ? document.getElementById("f1tv-3d-halo") : null;
+      const sec1 = isAct0 ? document.getElementById("f1tv-sec-1") : null;
+      const sec2 = isAct0 ? document.getElementById("f1tv-sec-2") : null;
+      const sec3 = isAct0 ? document.getElementById("f1tv-sec-3") : null;
+      let pathTotalLen = 0;
+      if (tracePath && typeof tracePath.getTotalLength === "function") {
+        pathTotalLen = tracePath.getTotalLength();
+        tracePath.style.strokeDasharray = `${pathTotalLen}`;
+        tracePath.style.strokeDashoffset = `${pathTotalLen}`;
+      }
+
+      const tickBroadcast = (now) => {
+        const elapsed = now - startTs;
+        const pct = Math.min(1, elapsed / dur);
+        const progFill = document.getElementById("f1tv-prog-fill");
+        if (progFill) progFill.style.width = `${Math.round(pct * 100)}%`;
+
+        if (isAct0 && rw && rw.trackLut) {
+          const drawFrac = Math.min(1, pct * 1.15);
+          if (tracePath && pathTotalLen > 0) {
+            tracePath.style.strokeDashoffset = `${Math.max(0, pathTotalLen * (1 - drawFrac))}`;
+          }
+          const [px, py] = sampleTrack(rw.trackLut, (pct * 1.25) % 1);
+          if (dotEl) {
+            dotEl.setAttribute("cx", px.toFixed(1));
+            dotEl.setAttribute("cy", py.toFixed(1));
+          }
+          if (haloEl) {
+            haloEl.setAttribute("cx", px.toFixed(1));
+            haloEl.setAttribute("cy", py.toFixed(1));
+          }
+          const lapFrac = (pct * 1.25) % 1;
+          if (sec1) sec1.classList.toggle("lit-1", lapFrac < 0.34);
+          if (sec2) sec2.classList.toggle("lit-2", lapFrac >= 0.34 && lapFrac < 0.67);
+          if (sec3) sec3.classList.toggle("lit-3", lapFrac >= 0.67);
+        }
+
+        if (pct < 1) {
+          rwBroadcastRaf = requestAnimationFrame(tickBroadcast);
+        } else if (actIdx < 2) {
+          renderAct(actIdx + 1);
+        } else {
+          // On Act 3 (Starting Grid), auto-close smoothly after a brief beat so player lands on grid_ready
+          rwBroadcastTimer = setTimeout(() => {
+            if (document.getElementById("f1tv-bc-overlay")) closeBroadcast();
+          }, 1400);
+        }
+      };
+      rwBroadcastRaf = requestAnimationFrame(tickBroadcast);
+    };
+
+    renderAct(startAct);
   }
 
   function lockQualiApex() {
@@ -4141,9 +4447,15 @@
 
     const ptsTable = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
     rw.cars.forEach((c, idx) => {
+      c.racePts = 0;
+      c.gotFlPoint = false;
       if (c.dnf) return;
       let p = ptsTable[idx] || 0;
-      if (idx < 10 && rw.fastestLap.key === c.key) p += 1; // +1 Fastest Lap point!
+      if (idx < 10 && rw.fastestLap.key === c.key) {
+        p += 1; // +1 Fastest Lap point!
+        c.gotFlPoint = true;
+      }
+      c.racePts = p;
       state.wccPts[c.team] = (state.wccPts[c.team] || 0) + p;
       state.wdcPts[c.name] = (state.wdcPts[c.name] || 0) + p;
     });
@@ -4154,6 +4466,9 @@
     const d2Car = rw.cars[d2Idx];
     const d1Rank = d1Car && d1Car.dnf ? "DNF" : d1Idx + 1;
     const d2Rank = d2Car && d2Car.dnf ? "DNF" : d2Idx + 1;
+    const d1Pts = d1Car ? d1Car.racePts || 0 : 0;
+    const d2Pts = d2Car ? d2Car.racePts || 0 : 0;
+    const teamPts = d1Pts + d2Pts;
     const bestNum = Math.min(typeof d1Rank === "number" ? d1Rank : 20, typeof d2Rank === "number" ? d2Rank : 20);
     const bothPoints = typeof d1Rank === "number" && d1Rank <= 10 && typeof d2Rank === "number" && d2Rank <= 10;
     const podiumBonus = bestNum <= 3 ? 180 : 0;
@@ -4193,12 +4508,164 @@
       }
     }
 
-    rw.finishSummary = { d1Rank, d2Rank, coinsWon, tpWon, endSeasonMsg };
+    rw.finishSummary = {
+      roundNum: finishedRoundIdx + 1,
+      d1Rank,
+      d2Rank,
+      d1Pts,
+      d2Pts,
+      teamPts,
+      coinsWon,
+      tpWon,
+      endSeasonMsg,
+    };
     if (sfx) bestNum <= 3 ? sfx.win() : sfx.correct();
     addPoints(bestNum <= 3 ? 35 : 15, `GP P${bestNum}`);
     saveState();
     updatePills();
     renderSeasonTab();
+    openPostRaceModal();
+  }
+
+  function openPostRaceModal() {
+    if (!rw || rw.phase !== "finished" || !rw.finishSummary) return;
+    const host = document.getElementById("rw-radio-host");
+    if (!host) return;
+
+    const s = rw.finishSummary;
+    const c = rw.circuit;
+    const sorted = rw.cars.slice();
+    const p1 = sorted[0];
+    const p2 = sorted[1];
+    const p3 = sorted[2];
+    const d1Car = rw.cars.find((x) => x.key === "D1");
+    const d2Car = rw.cars.find((x) => x.key === "D2");
+
+    const podStep = (car, rank) => {
+      if (!car) return "";
+      return `
+        <div class="f1-pod-step step-${rank}" style="--pod-col:${car.color};">
+          <div class="f1-pod-rank">${rank === 1 ? "P1 • WINNER" : `P${rank}`}</div>
+          <div class="f1-pod-drv">${esc(car.name)}</div>
+          <div class="f1-pod-tm" style="color:${car.color};">${esc(car.team)}</div>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#cfd4e2;margin-top:2px;">+${car.racePts || 0} PTS</div>
+        </div>
+      `;
+    };
+
+    const drvResultCard = (car, rank, pts) => {
+      if (!car) return "";
+      const posNum = typeof rank === "number" ? rank : null;
+      const delta = posNum ? car.gridPos - posNum : 0;
+      const deltaHtml = !posNum
+        ? `<span style="color:#ff5c5c;">RETIRED (${esc(car.dnf)})</span>`
+        : delta > 0
+        ? `<span style="color:#2ecc71;">▲${delta} from P${car.gridPos}</span>`
+        : delta < 0
+        ? `<span style="color:#ff6b6b;">▼${Math.abs(delta)} from P${car.gridPos}</span>`
+        : `<span style="color:#8f95a6;">Grid P${car.gridPos}</span>`;
+      return `
+        <div class="f1-pr-drv-card" style="--drv-col:${car.color};">
+          <div style="min-width:0;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span style="font-size:11px;font-weight:600;color:${car.color};">${car.key}</span>
+              <span style="font-size:14px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(car.name)}</span>
+            </div>
+            <div style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#9ba1b2;margin-top:2px;">
+              ${deltaHtml}${car.penaltyText ? ` • <span style="color:#ffd43b;">${esc(car.penaltyText)}</span>` : ""}
+            </div>
+          </div>
+          <div style="text-align:right;flex-shrink:0;">
+            <div style="font-family:'JetBrains Mono',monospace;font-size:19px;font-weight:700;color:#fff;line-height:1;">${posNum ? `P${posNum}` : "DNF"}</div>
+            <div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:${pts > 0 ? "#38d9c0" : "#7c8294"};margin-top:2px;">+${pts} PTS${car.gotFlPoint ? " (FL)" : ""}</div>
+          </div>
+        </div>
+      `;
+    };
+
+    host.innerHTML = `
+      <div class="rw-radio-overlay" id="f1-postrace-backdrop">
+        <div class="f1-postrace-card">
+          <div class="f1-pr-head">
+            <div>
+              <div class="f1-kicker">CHEQUERED FLAG • SEASON ${state.season} • ROUND ${s.roundNum} / 20</div>
+              <h2 class="modal-title" style="margin:0;font-weight:600;">${c.flag} ${esc(c.name || c.short)} — Race Classification</h2>
+            </div>
+            <button type="button" class="modal-close" id="f1-pr-close" aria-label="Close">✕</button>
+          </div>
+
+          <div class="f1-pr-body">
+            <div>
+              <div class="f1-brief-k" style="margin-bottom:8px;">Official Grand Prix Podium</div>
+              <div class="f1-podium-stage">
+                ${podStep(p2, 2)}
+                ${podStep(p1, 1)}
+                ${podStep(p3, 3)}
+              </div>
+            </div>
+
+            <div>
+              <div class="f1-brief-k" style="margin-bottom:8px;">Your F1 Team Result</div>
+              <div class="f1-pr-drivers">
+                ${drvResultCard(d1Car, s.d1Rank, s.d1Pts)}
+                ${drvResultCard(d2Car, s.d2Rank, s.d2Pts)}
+              </div>
+            </div>
+
+            <div class="f1-pr-rewards">
+              <div class="f1-pr-reward-box">
+                <span class="f1-brief-k">Championship Points</span>
+                <span style="font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;color:#ffffff;">+${s.teamPts} PTS</span>
+                <span style="font-size:11px;color:#8f95a6;">${rw.fastestLap.driver ? `Fastest Lap: ${esc(rw.fastestLap.driver)}` : "Constructors' Tally"}</span>
+              </div>
+              <div class="f1-pr-reward-box">
+                <span class="f1-brief-k">Prize Money</span>
+                <span style="font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;color:#f5d061;">+${s.coinsWon.toLocaleString()}</span>
+                <span style="font-size:11px;color:#8f95a6;">Coins Added to Budget</span>
+              </div>
+              <div class="f1-pr-reward-box">
+                <span class="f1-brief-k">Training Points</span>
+                <span style="font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;color:#38d9c0;">+${s.tpWon} TP</span>
+                <span style="font-size:11px;color:#8f95a6;">Performance Lab Credit</span>
+              </div>
+            </div>
+
+            ${
+              s.endSeasonMsg
+                ? `<div style="background:rgba(245,208,97,0.1);border:1px solid rgba(245,208,97,0.4);border-radius:3px;padding:10px 14px;font-size:13px;font-weight:600;color:#f5d061;">${esc(s.endSeasonMsg)}</div>`
+                : ""
+            }
+
+            <div class="f1-pr-actions">
+              <button type="button" class="f1-btn-secondary" id="f1-pr-inspect">View Classification</button>
+              <button type="button" class="f1-btn-start" id="f1-pr-continue" style="flex:0 0 auto;padding:10px 22px;">${state.raceIdx >= 20 ? `Season ${state.season} Finale →` : `Continue to Season Hub (R${state.raceIdx + 1}/20) →`}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const closeModal = () => clearOverlayHost();
+    const closeBtn = document.getElementById("f1-pr-close");
+    if (closeBtn) closeBtn.addEventListener("click", closeModal);
+    const inspectBtn = document.getElementById("f1-pr-inspect");
+    if (inspectBtn) inspectBtn.addEventListener("click", closeModal);
+    const backdrop = document.getElementById("f1-postrace-backdrop");
+    if (backdrop) {
+      backdrop.addEventListener("click", (e) => {
+        if (e.target === backdrop) closeModal();
+      });
+    }
+    const contBtn = document.getElementById("f1-pr-continue");
+    if (contBtn) {
+      contBtn.addEventListener("click", () => {
+        clearOverlayHost();
+        seasonScreen = "hub";
+        if (state.raceIdx < 20) initRaceWeekend();
+        else rw = null;
+        renderSeasonTab();
+      });
+    }
   }
 
   function startNextSeason20() {
@@ -4780,10 +5247,10 @@
         <div class="f1-car-head">
           <span style="display:flex;align-items:center;gap:6px;min-width:0;">
             <span class="f1-pos-box" id="rw-pos-${car.key}" style="width:auto;padding:0 6px;">${rank}</span>
-            <strong style="color:${car.color};font-size:12px;">${car.key}</strong>
-            <span style="font-size:13px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(car.name)}</span>
+            <span style="color:${car.color};font-size:11.5px;font-weight:600;">${car.key}</span>
+            <span style="font-size:13px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(car.name)}</span>
           </span>
-          <span id="rw-stops-${car.key}" style="font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:800;white-space:nowrap;color:${stopOk ? "#2ecc71" : "#ffd43b"};">
+          <span id="rw-stops-${car.key}" style="font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;white-space:nowrap;color:${stopOk ? "#2ecc71" : "#ffd43b"};">
             ${stopOk ? `OK ${car.stops}/${rw.mandatoryStops} STOPS` : `REQ ${car.stops}/${rw.mandatoryStops} PIT`}
           </span>
         </div>
@@ -4856,16 +5323,19 @@
     const topRightControls =
       rw.phase === "pre_quali"
         ? `<div class="f1-top-group">
-             <button type="button" class="ctrl-btn primary" id="rw-start-quali" style="padding:5px 12px;font-size:12px;">Flying Lap Quali</button>
-             <button type="button" class="ctrl-btn" id="rw-run-quali" style="padding:5px 10px;font-size:12px;">Instant Quali</button>
+             <button type="button" class="ctrl-btn primary" id="rw-start-quali" style="padding:5px 12px;font-size:12px;font-weight:600;">Flying Lap Quali</button>
+             <button type="button" class="ctrl-btn" id="rw-run-quali" style="padding:5px 10px;font-size:12px;font-weight:500;">Instant Quali</button>
            </div>`
         : rw.phase === "quali_live"
         ? `<span class="f1-meta-tag" style="color:#ffd43b;">FLYING LAP IN PROGRESS</span>`
         : rw.phase === "grid_ready"
-        ? `<button type="button" class="ctrl-btn primary" id="rw-start-race" style="padding:6px 14px;font-size:12.5px;background:#e10600;border-color:#e10600;">LIGHTS OUT — START ${rw.totalLaps}-LAP GP</button>`
+        ? `<div class="f1-top-group">
+             <button type="button" class="ctrl-btn" id="rw-replay-bc" style="padding:5px 10px;font-size:11.5px;font-weight:500;">Broadcast Intro</button>
+             <button type="button" class="ctrl-btn primary" id="rw-start-race" style="padding:6px 14px;font-size:12px;font-weight:700;background:#e10600;border-color:#e10600;">LIGHTS OUT — START ${rw.totalLaps}-LAP GP</button>
+           </div>`
         : rw.phase === "racing"
         ? `<div class="f1-top-group">
-             <button type="button" class="ctrl-btn primary" id="rw-pause" style="padding:5px 10px;font-size:11.5px;">${rw.paused ? "▶ Resume" : "⏸ Pause"}</button>
+             <button type="button" class="ctrl-btn primary" id="rw-pause" style="padding:5px 10px;font-size:11.5px;font-weight:600;">${rw.paused ? "▶ Resume" : "⏸ Pause"}</button>
              <div class="f1-speed-group">
                <button type="button" class="f1-spd-btn ${rw.speedMult === 0.5 ? "active-mode" : ""}" data-spd="0.5">0.5×</button>
                <button type="button" class="f1-spd-btn ${rw.speedMult === 1 ? "active-mode" : ""}" data-spd="1">1×</button>
@@ -4873,7 +5343,10 @@
                <button type="button" class="f1-spd-btn ${rw.speedMult === 4 ? "active-mode" : ""}" data-spd="4">4×</button>
              </div>
            </div>`
-        : `<button type="button" class="ctrl-btn primary" id="rw-next-gp" style="padding:6px 14px;font-size:12px;background:#e10600;border-color:#e10600;">${state.raceIdx >= 20 ? `Season ${state.season} Finale →` : `Season Hub (Next: R${state.raceIdx + 1}/20) →`}</button>`;
+        : `<div class="f1-top-group">
+             <button type="button" class="ctrl-btn" id="rw-open-podium" style="padding:5px 11px;font-size:11.5px;font-weight:500;">Podium Summary</button>
+             <button type="button" class="ctrl-btn primary" id="rw-next-gp" style="padding:6px 14px;font-size:12px;font-weight:700;background:#e10600;border-color:#e10600;">${state.raceIdx >= 20 ? `Season ${state.season} Finale →` : `Season Hub (Next: R${state.raceIdx + 1}/20) →`}</button>
+           </div>`;
 
     const top3 = sortedCars.slice(0, 3);
     const contextBar =
@@ -4921,18 +5394,18 @@
                    return `<div class="f1-pod-box ${idx === 0 ? "p1" : ""}">
                      <span style="display:flex;align-items:center;gap:6px;min-width:0;">
                        <span class="f1-pos-box">${idx + 1}</span>
-                       <strong style="font-size:12.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(pc.name)}</strong>
+                       <span style="font-size:12.5px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(pc.name)}</span>
                      </span>
-                     <span style="font-size:10.5px;color:${pc.color};font-weight:700;white-space:nowrap;">${esc(pc.team)}</span>
+                     <span style="font-size:10.5px;color:${pc.color};font-weight:500;white-space:nowrap;">${esc(pc.team)}</span>
                    </div>`;
                  })
                  .join("")}
              </div>
-             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12.5px;color:#eef0f6;">
+             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;color:#dfe3ee;">
                <span>
-                 CHEQUERED FLAG — D1: <strong>${typeof rw.finishSummary.d1Rank === "number" ? "P" + rw.finishSummary.d1Rank : "DNF"}</strong>${d1Car && d1Car.penaltyText ? ` (${esc(d1Car.penaltyText)})` : ""} •
-                 D2: <strong>${typeof rw.finishSummary.d2Rank === "number" ? "P" + rw.finishSummary.d2Rank : "DNF"}</strong>${d2Car && d2Car.penaltyText ? ` (${esc(d2Car.penaltyText)})` : ""} •
-                 <strong style="color:#f5d061;">+${rw.finishSummary.coinsWon} Coins</strong> • <strong style="color:#38d9c0;">+${rw.finishSummary.tpWon} TP</strong>
+                 CHEQUERED FLAG — D1: <strong style="font-weight:600;">${typeof rw.finishSummary.d1Rank === "number" ? "P" + rw.finishSummary.d1Rank : "DNF"}</strong>${d1Car && d1Car.penaltyText ? ` (${esc(d1Car.penaltyText)})` : ""} •
+                 D2: <strong style="font-weight:600;">${typeof rw.finishSummary.d2Rank === "number" ? "P" + rw.finishSummary.d2Rank : "DNF"}</strong>${d2Car && d2Car.penaltyText ? ` (${esc(d2Car.penaltyText)})` : ""} •
+                 <span style="color:#f5d061;font-weight:600;">+${rw.finishSummary.coinsWon} Coins</span> • <span style="color:#38d9c0;font-weight:600;">+${rw.finishSummary.tpWon} TP</span>
                  ${rw.fastestLap.driver ? ` • FL: ${esc(rw.fastestLap.driver)}` : ""}
                  ${rw.finishSummary.endSeasonMsg ? ` • ${esc(rw.finishSummary.endSeasonMsg)}` : ""}
                </span>
@@ -4962,7 +5435,7 @@
 
         <div class="f1-top-group">
           <div class="rw-forecast-strip" style="height:22px;padding:2px 5px;">${forecastBarsHtml}</div>
-          <span id="rw-live-weather" style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;color:#d6d8e3;white-space:nowrap;">${weatherTxt} ${wetPct}%</span>
+          <span id="rw-live-weather" style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:500;color:#d6d8e3;white-space:nowrap;">${weatherTxt} ${wetPct}%</span>
         </div>
 
         ${topRightControls}
@@ -4986,8 +5459,8 @@
           <div class="f1-radar-stage">
             <canvas id="rw-radar-canvas" width="760" height="240"></canvas>
             <div class="rw-radar-overlay-hud">
-              <span class="rw-radar-pill" style="border-radius:2px;">${esc(c.short.toUpperCase())} • ${rw.totalLaps} LAPS</span>
-              <span class="rw-radar-pill" style="border-radius:2px;">MIN ${rw.mandatoryStops} PIT${rw.mandatoryStops > 1 ? "S" : ""} • 2 DRY COMPOUNDS</span>
+              <span class="rw-radar-pill" style="border-radius:2px;font-weight:500;">${esc(c.short.toUpperCase())} • ${rw.totalLaps} LAPS</span>
+              <span class="rw-radar-pill" style="border-radius:2px;font-weight:500;">MIN ${rw.mandatoryStops} PIT${rw.mandatoryStops > 1 ? "S" : ""} • 2 DRY COMPOUNDS</span>
             </div>
             <div class="rw-broadcast-toast" id="rw-broadcast-toast" style="display:none;"></div>
           </div>
@@ -5031,6 +5504,11 @@
     contentEl.querySelectorAll("[data-qstrat]").forEach((b) =>
       b.addEventListener("click", () => { rw.qualiStrat = b.dataset.qstrat; renderSeasonTab(); })
     );
+
+    const replayBcBtn = document.getElementById("rw-replay-bc");
+    if (replayBcBtn) replayBcBtn.addEventListener("click", () => playPreRaceBroadcast(0));
+    const openPodBtn = document.getElementById("rw-open-podium");
+    if (openPodBtn) openPodBtn.addEventListener("click", openPostRaceModal);
 
     const sBtn = document.getElementById("rw-start-race");
     if (sBtn) sBtn.addEventListener("click", startLiveRace);

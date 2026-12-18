@@ -211,7 +211,7 @@
     el.className = "xp-toast";
     el.textContent = `+${amount} PTS${label ? " • " + label : ""}`;
     container.appendChild(el);
-    setTimeout(() => el.remove(), 1700);
+    setTimeout(() => el.remove(), 2250);
   }
 
   function addPoints(amount, label = "") {
