@@ -2751,17 +2751,65 @@
     const momentPhoto = h.photo || circuitPhoto;
     const sortedGrid = rw.cars.slice().sort((a, b) => a.gridPos - b.gridPos);
     const poleCar = sortedGrid[0];
-    const ACT_DURATIONS = [5400, 5200, 6200]; // ms per act
+    const ACT_DURATIONS = [5600, 5200, 6200]; // ms per act
     let curAct = startAct;
+
+    // Preload both photos immediately so Act 2 crossfades instantaneously
+    const pre1 = new Image();
+    pre1.src = circuitPhoto;
+    const pre2 = new Image();
+    pre2.src = momentPhoto;
+
+    // Start/Finish line coordinates on the circuit
+    const [sfX, sfY] = rw.trackLut ? sampleTrack(rw.trackLut, 0) : [500, 500];
 
     const closeBroadcast = () => {
       stopBroadcastIntro();
       clearOverlayHost();
     };
 
-    const renderAct = (actIdx) => {
+    // Mount persistent broadcast shell ONCE so the underlying race never flashes between acts
+    host.innerHTML = `
+      <div class="f1tv-bc-overlay" id="f1tv-bc-overlay">
+        <div class="f1tv-bc-bg" id="f1tv-bc-bg">
+          <img id="f1tv-bg-circuit" src="${esc(circuitPhoto)}" alt="${esc(c.short)}" style="opacity:1;" />
+          <img id="f1tv-bg-moment" src="${esc(momentPhoto)}" alt="${esc(c.short)} archive" onerror="this.src='${esc(circuitPhoto)}';" style="opacity:0;" />
+        </div>
+        <div class="f1tv-bc-scrim"></div>
+        <div class="f1tv-bc-wipe" id="f1tv-bc-wipe"></div>
+
+        <div class="f1tv-bc-topbar">
+          <div class="f1tv-live-bug">
+            <span class="f1tv-live-dot"></span>
+            <span id="f1tv-bug-label">F1 TV LIVE • CIRCUIT PREVIEW</span>
+          </div>
+          <div class="f1tv-act-tabs">
+            <button type="button" class="f1tv-act-tab" data-bc-act="0">01 Circuit</button>
+            <button type="button" class="f1tv-act-tab" data-bc-act="1">02 Heritage</button>
+            <button type="button" class="f1tv-act-tab" data-bc-act="2">03 Starting Grid</button>
+          </div>
+          <button type="button" class="f1tv-skip-btn" id="f1tv-skip-btn">Skip Broadcast →</button>
+        </div>
+
+        <div class="f1tv-bc-stage" id="f1tv-bc-stage"></div>
+
+        <div class="f1tv-bc-footer">
+          <span id="f1tv-footer-tag" style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#8e95a6;white-space:nowrap;">TRACK TELEMETRY FLY-BY</span>
+          <div class="f1tv-progress-track"><div class="f1tv-progress-fill" id="f1tv-prog-fill"></div></div>
+          <div id="f1tv-footer-cta"></div>
+        </div>
+      </div>
+    `;
+
+    const skipBtn = document.getElementById("f1tv-skip-btn");
+    if (skipBtn) skipBtn.addEventListener("click", closeBroadcast);
+    host.querySelectorAll("[data-bc-act]").forEach((btn) => {
+      btn.addEventListener("click", () => renderAct(Number(btn.dataset.bcAct), true));
+    });
+
+    const renderAct = (actIdx, triggerWipe = true) => {
       stopBroadcastIntro();
-      if (!rw || rw.phase !== "grid_ready") {
+      if (!rw || rw.phase !== "grid_ready" || !document.getElementById("f1tv-bc-overlay")) {
         closeBroadcast();
         return;
       }
@@ -2770,8 +2818,56 @@
       const isAct0 = actIdx === 0;
       const isAct1 = actIdx === 1;
       const isAct2 = actIdx === 2;
-      const bgImgSrc = isAct1 ? momentPhoto : circuitPhoto;
 
+      // Crossfade persistent background layers smoothly
+      const bgWrap = document.getElementById("f1tv-bc-bg");
+      const bgCirc = document.getElementById("f1tv-bg-circuit");
+      const bgMom = document.getElementById("f1tv-bg-moment");
+      if (bgWrap) bgWrap.classList.toggle("is-moment", isAct1);
+      if (bgCirc) bgCirc.style.opacity = isAct1 ? "0" : "1";
+      if (bgMom) bgMom.style.opacity = isAct1 ? "1" : "0";
+
+      // Trigger subtle broadcast wipe bar
+      const wipeEl = document.getElementById("f1tv-bc-wipe");
+      if (wipeEl && triggerWipe) {
+        wipeEl.classList.remove("is-wiping");
+        void wipeEl.offsetWidth;
+        wipeEl.classList.add("is-wiping");
+      }
+
+      // Update topbar & footer controls in place
+      const bugLabel = document.getElementById("f1tv-bug-label");
+      if (bugLabel) {
+        bugLabel.textContent = isAct0
+          ? "F1 TV LIVE • CIRCUIT TELEMETRY"
+          : isAct1
+          ? `F1 TV ARCHIVE • ${h.year} HERITAGE`
+          : "F1 TV LIVE • OFFICIAL STARTING GRID";
+      }
+      host.querySelectorAll("[data-bc-act]").forEach((btn) => {
+        btn.classList.toggle("active", Number(btn.dataset.bcAct) === actIdx);
+      });
+      if (skipBtn) skipBtn.textContent = isAct2 ? "Proceed to Grid →" : "Skip Broadcast →";
+      const footerTag = document.getElementById("f1tv-footer-tag");
+      if (footerTag) {
+        footerTag.textContent = isAct0
+          ? "3D TRACK TELEMETRY FLY-BY"
+          : isAct1
+          ? `ARCHIVE ${h.year} • ${c.short.toUpperCase()}`
+          : "FORMATION LAP READY";
+      }
+      const footerCta = document.getElementById("f1tv-footer-cta");
+      if (footerCta) {
+        footerCta.innerHTML = isAct2
+          ? `<button type="button" class="f1-btn-start" id="f1tv-go-grid" style="flex:0 0 auto;padding:8px 18px;font-size:12.5px;">Proceed to Lights Out →</button>`
+          : `<button type="button" class="f1tv-skip-btn" id="f1tv-next-act" style="padding:5px 12px;font-size:11px;">Next →</button>`;
+        const goGridBtn = document.getElementById("f1tv-go-grid");
+        if (goGridBtn) goGridBtn.addEventListener("click", closeBroadcast);
+        const nextActBtn = document.getElementById("f1tv-next-act");
+        if (nextActBtn) nextActBtn.addEventListener("click", () => renderAct(curAct + 1, true));
+      }
+
+      // Build inner stage HTML
       let stageHtml = "";
       if (isAct0) {
         stageHtml = `
@@ -2780,22 +2876,45 @@
               <div class="f1tv-3d-grid"></div>
               <svg class="f1tv-3d-svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
                 <defs>
-                  <filter id="f1tv-glow" x="-20%" y="-20%" width="140%" height="140%">
-                    <feGaussianBlur stdDeviation="7" result="blur" />
+                  <filter id="f1tv-glow" x="-25%" y="-25%" width="150%" height="150%">
+                    <feGaussianBlur stdDeviation="8" result="blur" />
                     <feMerge>
                       <feMergeNode in="blur" />
                       <feMergeNode in="SourceGraphic" />
                     </feMerge>
                   </filter>
                 </defs>
-                <path d="${esc(c.svgPath)}" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" />
-                <path d="${esc(c.svgPath)}" fill="none" stroke="rgba(16,19,28,0.95)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" />
-                <path id="f1tv-3d-trace" d="${esc(c.svgPath)}" fill="none" stroke="#e10600" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" filter="url(#f1tv-glow)" />
-                <circle id="f1tv-3d-halo" cx="500" cy="500" r="24" fill="rgba(225,6,0,0.32)" />
-                <circle id="f1tv-3d-dot" cx="500" cy="500" r="10" fill="#ffffff" stroke="#e10600" stroke-width="4" />
+                <!-- Extruded 3D Depth Shadow & Side Wall -->
+                <g transform="translate(0, 22)">
+                  <path d="${esc(c.svgPath)}" fill="none" stroke="rgba(0,0,0,0.65)" stroke-width="46" stroke-linecap="round" stroke-linejoin="round" />
+                </g>
+                <g transform="translate(0, 10)">
+                  <path d="${esc(c.svgPath)}" fill="none" stroke="#1e2433" stroke-width="38" stroke-linecap="round" stroke-linejoin="round" />
+                </g>
+                <!-- Outer Kerb & Asphalt Track Surface -->
+                <path d="${esc(c.svgPath)}" fill="none" stroke="rgba(225,6,0,0.45)" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="18 22" />
+                <path d="${esc(c.svgPath)}" fill="none" stroke="#121620" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="${esc(c.svgPath)}" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                <!-- Glowing Telemetry Racing Line -->
+                <path id="f1tv-3d-trace" d="${esc(c.svgPath)}" fill="none" stroke="#e10600" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" filter="url(#f1tv-glow)" />
+                <!-- Start / Finish Gantry Marker -->
+                <circle cx="${sfX.toFixed(1)}" cy="${sfY.toFixed(1)}" r="13" fill="#ffffff" stroke="#07080d" stroke-width="4" />
+                <!-- Live Telemetry Car Beacon -->
+                <circle id="f1tv-3d-halo" cx="${sfX.toFixed(1)}" cy="${sfY.toFixed(1)}" r="26" fill="rgba(225,6,0,0.34)" />
+                <circle id="f1tv-3d-dot" cx="${sfX.toFixed(1)}" cy="${sfY.toFixed(1)}" r="10" fill="#ffffff" stroke="#e10600" stroke-width="4" />
               </svg>
             </div>
             <div class="f1tv-sector-chips">
+              <div class="f1tv-tel-live">
+                <div>
+                  <div style="font-size:9px;letter-spacing:0.14em;color:#8890a4;text-transform:uppercase;">LIVE TELEMETRY</div>
+                  <div id="f1tv-tel-spd" style="font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;color:#fff;">298 <span style="font-size:11px;color:#9ba1b2;">KM/H</span></div>
+                </div>
+                <div style="text-align:right;">
+                  <div style="font-size:9px;letter-spacing:0.14em;color:#8890a4;text-transform:uppercase;">GEAR</div>
+                  <div id="f1tv-tel-gear" style="font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;color:#e10600;">7</div>
+                </div>
+              </div>
               <div class="f1tv-sec-chip" id="f1tv-sec-1">SECTOR 1 • HIGH SPEED</div>
               <div class="f1tv-sec-chip" id="f1tv-sec-2">SECTOR 2 • TECHNICAL</div>
               <div class="f1tv-sec-chip" id="f1tv-sec-3">SECTOR 3 • FINAL CHICANE</div>
@@ -2835,7 +2954,7 @@
         const leftRows = sortedGrid.slice(0, 10);
         const rightRows = sortedGrid.slice(10, 20);
         const renderGridRow = (car, idx) => {
-          const delayMs = idx * 55;
+          const delayMs = idx * 45;
           const isD1 = car.key === "D1";
           const isD2 = car.key === "D2";
           const gapStr = car.gridPos === 1 ? "POLE" : `+${(car.qualiGap || 0).toFixed(3)}s`;
@@ -2878,56 +2997,23 @@
         `;
       }
 
-      host.innerHTML = `
-        <div class="f1tv-bc-overlay" id="f1tv-bc-overlay">
-          <div class="f1tv-bc-bg ${isAct1 ? "is-moment" : ""}">
-            <img src="${esc(bgImgSrc)}" alt="${esc(c.short)}" onerror="this.src='${esc(circuitPhoto)}';" />
-          </div>
-          <div class="f1tv-bc-scrim"></div>
+      const stageEl = document.getElementById("f1tv-bc-stage");
+      if (stageEl) {
+        stageEl.classList.add("is-entering");
+        stageEl.innerHTML = stageHtml;
+        requestAnimationFrame(() => {
+          stageEl.classList.remove("is-entering");
+        });
+      }
 
-          <div class="f1tv-bc-topbar">
-            <div class="f1tv-live-bug">
-              <span class="f1tv-live-dot"></span>
-              <span>F1 TV LIVE • PRE-RACE BUILD-UP</span>
-            </div>
-            <div class="f1tv-act-tabs">
-              <button type="button" class="f1tv-act-tab ${isAct0 ? "active" : ""}" data-bc-act="0">01 Circuit</button>
-              <button type="button" class="f1tv-act-tab ${isAct1 ? "active" : ""}" data-bc-act="1">02 Heritage</button>
-              <button type="button" class="f1tv-act-tab ${isAct2 ? "active" : ""}" data-bc-act="2">03 Starting Grid</button>
-            </div>
-            <button type="button" class="f1tv-skip-btn" id="f1tv-skip-btn">${isAct2 ? "Proceed to Grid →" : "Skip Broadcast →"}</button>
-          </div>
-
-          <div class="f1tv-bc-stage">${stageHtml}</div>
-
-          <div class="f1tv-bc-footer">
-            <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#8e95a6;white-space:nowrap;">${isAct0 ? "TRACK TELEMETRY FLY-BY" : isAct1 ? `ARCHIVE ${h.year} • ${c.short.toUpperCase()}` : "FORMATION LAP READY"}</span>
-            <div class="f1tv-progress-track"><div class="f1tv-progress-fill" id="f1tv-prog-fill"></div></div>
-            ${
-              isAct2
-                ? `<button type="button" class="f1-btn-start" id="f1tv-go-grid" style="flex:0 0 auto;padding:8px 18px;font-size:12.5px;">Proceed to Lights Out →</button>`
-                : `<button type="button" class="f1tv-skip-btn" id="f1tv-next-act" style="padding:5px 12px;font-size:11px;">Next →</button>`
-            }
-          </div>
-        </div>
-      `;
-
-      const skipBtn = document.getElementById("f1tv-skip-btn");
-      if (skipBtn) skipBtn.addEventListener("click", closeBroadcast);
-      const goGridBtn = document.getElementById("f1tv-go-grid");
-      if (goGridBtn) goGridBtn.addEventListener("click", closeBroadcast);
-      const nextActBtn = document.getElementById("f1tv-next-act");
-      if (nextActBtn) nextActBtn.addEventListener("click", () => renderAct(curAct + 1));
-      host.querySelectorAll("[data-bc-act]").forEach((btn) => {
-        btn.addEventListener("click", () => renderAct(Number(btn.dataset.bcAct)));
-      });
-
-      // Animate progress bar + 3D circuit telemetry dot & racing line draw
+      // Animate progress bar + 3D circuit telemetry dot, racing line draw, and speed/gear readout
       const dur = ACT_DURATIONS[actIdx] || 5000;
       const startTs = performance.now();
       const tracePath = isAct0 ? document.getElementById("f1tv-3d-trace") : null;
       const dotEl = isAct0 ? document.getElementById("f1tv-3d-dot") : null;
       const haloEl = isAct0 ? document.getElementById("f1tv-3d-halo") : null;
+      const spdEl = isAct0 ? document.getElementById("f1tv-tel-spd") : null;
+      const gearEl = isAct0 ? document.getElementById("f1tv-tel-gear") : null;
       const sec1 = isAct0 ? document.getElementById("f1tv-sec-1") : null;
       const sec2 = isAct0 ? document.getElementById("f1tv-sec-2") : null;
       const sec3 = isAct0 ? document.getElementById("f1tv-sec-3") : null;
@@ -2945,11 +3031,12 @@
         if (progFill) progFill.style.width = `${Math.round(pct * 100)}%`;
 
         if (isAct0 && rw && rw.trackLut) {
+          const lapFrac = (pct * 1.25) % 1;
           const drawFrac = Math.min(1, pct * 1.15);
           if (tracePath && pathTotalLen > 0) {
             tracePath.style.strokeDashoffset = `${Math.max(0, pathTotalLen * (1 - drawFrac))}`;
           }
-          const [px, py] = sampleTrack(rw.trackLut, (pct * 1.25) % 1);
+          const [px, py] = sampleTrack(rw.trackLut, lapFrac);
           if (dotEl) {
             dotEl.setAttribute("cx", px.toFixed(1));
             dotEl.setAttribute("cy", py.toFixed(1));
@@ -2958,7 +3045,19 @@
             haloEl.setAttribute("cx", px.toFixed(1));
             haloEl.setAttribute("cy", py.toFixed(1));
           }
-          const lapFrac = (pct * 1.25) % 1;
+          // Estimate local curvature to drive authentic F1 speed & gear telemetry
+          const [pPrevX, pPrevY] = sampleTrack(rw.trackLut, (lapFrac - 0.015 + 1) % 1);
+          const [pNextX, pNextY] = sampleTrack(rw.trackLut, (lapFrac + 0.015) % 1);
+          const v1x = px - pPrevX, v1y = py - pPrevY;
+          const v2x = pNextX - px, v2y = pNextY - py;
+          const dotP = v1x * v2x + v1y * v2y;
+          const mag = Math.max(0.001, Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y));
+          const straightness = Math.max(0, Math.min(1, (dotP / mag + 1) * 0.5));
+          const simSpd = Math.round(105 + Math.pow(straightness, 2.2) * 218);
+          const simGear = Math.max(2, Math.min(8, Math.round(2 + Math.pow(straightness, 1.8) * 6)));
+          if (spdEl) spdEl.innerHTML = `${simSpd} <span style="font-size:11px;color:#9ba1b2;">KM/H</span>`;
+          if (gearEl) gearEl.textContent = String(simGear);
+
           if (sec1) sec1.classList.toggle("lit-1", lapFrac < 0.34);
           if (sec2) sec2.classList.toggle("lit-2", lapFrac >= 0.34 && lapFrac < 0.67);
           if (sec3) sec3.classList.toggle("lit-3", lapFrac >= 0.67);
@@ -2967,9 +3066,8 @@
         if (pct < 1) {
           rwBroadcastRaf = requestAnimationFrame(tickBroadcast);
         } else if (actIdx < 2) {
-          renderAct(actIdx + 1);
+          renderAct(actIdx + 1, true);
         } else {
-          // On Act 3 (Starting Grid), auto-close smoothly after a brief beat so player lands on grid_ready
           rwBroadcastTimer = setTimeout(() => {
             if (document.getElementById("f1tv-bc-overlay")) closeBroadcast();
           }, 1400);
@@ -2978,7 +3076,7 @@
       rwBroadcastRaf = requestAnimationFrame(tickBroadcast);
     };
 
-    renderAct(startAct);
+    renderAct(startAct, false);
   }
 
   function lockQualiApex() {
@@ -4714,13 +4812,19 @@
     if (!host) return;
     const cal = state.calendar || [];
     const hist = state.seasonHistory || [];
+    const CIRCUIT_ORIG_PHOTO = {
+      spa: "assets/circuit_aerial_forest.jpg",
+      monaco: "assets/circuit_aerial_harbor.jpg",
+      marinabay: "assets/circuit_aerial_city_night.jpg",
+      yasmarina: "assets/circuit_aerial_desert_night.jpg",
+    };
     host.innerHTML = `
       <div class="rw-radio-overlay" id="f1-cal-backdrop">
         <div class="f1-calendar-modal-card">
           <div class="f1-settings-head">
             <div>
               <div class="f1-kicker">SEASON ${state.season} SCHEDULE</div>
-              <h2 class="modal-title" style="margin:0;">World Championship Calendar (20 Rounds)</h2>
+              <h2 class="modal-title" style="margin:0;font-weight:600;">World Championship Calendar (20 Rounds)</h2>
             </div>
             <button type="button" class="modal-close" id="f1-cal-close" aria-label="Close">✕</button>
           </div>
@@ -4732,21 +4836,43 @@
                 const isNext = idx === state.raceIdx;
                 const h = hist[idx];
                 const laps = circ && circ.len >= 5.2 ? 16 : 12;
+                const photoSrc = CIRCUIT_ORIG_PHOTO[cid] || `assets/circuits/${cid}.jpg`;
                 const statusHtml = isDone
-                  ? `<span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:700;color:#2ecc71;text-align:right;">DONE${h && h.winner ? `<br><span style="color:#b7bac7;font-size:10px;">P1: ${esc(h.winner)}</span>` : ""}</span>`
+                  ? `<div style="text-align:right;">
+                       <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:600;color:#2ecc71;letter-spacing:0.08em;">COMPLETED</span>
+                       ${h && h.winner ? `<div style="font-size:12px;color:#e4e7f2;margin-top:2px;">P1: ${esc(h.winner)}</div>` : ""}
+                     </div>`
                   : isNext
-                  ? `<span style="font-size:10px;font-weight:900;letter-spacing:0.1em;background:#e10600;color:#fff;padding:2px 7px;border-radius:2px;">NEXT GP</span>`
-                  : `<span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#838796;">${laps} LAPS</span>`;
+                  ? `<div style="text-align:right;">
+                       <span style="font-size:10.5px;font-weight:700;letter-spacing:0.12em;background:#e10600;color:#fff;padding:4px 10px;border-radius:2px;">NEXT GRAND PRIX</span>
+                       <div style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#cfd4e2;margin-top:4px;">${laps} LAPS • ${circ ? circ.len : "5.0"} KM</div>
+                     </div>`
+                  : `<div style="text-align:right;">
+                       <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#9399aa;letter-spacing:0.08em;">UPCOMING</span>
+                       <div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#cfd4e2;margin-top:2px;">${laps} LAPS • ${circ ? circ.len : "5.0"} KM</div>
+                     </div>`;
                 return `
                   <div class="f1-cal-item ${isDone ? "is-done" : ""} ${isNext ? "is-next" : ""}">
-                    <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-                      <span class="f1-pos-box" style="${isNext ? "background:#e10600;color:#fff;" : ""}">${idx + 1}</span>
+                    <img class="f1-cal-bg-img" src="${esc(photoSrc)}" alt="${esc(circ ? circ.short : cid)}" />
+                    <div class="f1-cal-bg-scrim"></div>
+                    <div style="display:flex;align-items:center;gap:14px;min-width:0;">
+                      <span class="f1-pos-box" style="width:30px;height:24px;font-size:12px;${isNext ? "background:#e10600;color:#fff;" : ""}">${String(idx + 1).padStart(2, "0")}</span>
                       <div style="min-width:0;">
-                        <div style="font-size:13px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${circ ? `${circ.flag} ${esc(circ.short)}` : esc(cid)}</div>
-                        <div style="font-size:11px;color:#9397a6;">${circ ? `${esc(circ.country)} • ${circ.len} km` : ""}</div>
+                        <div style="font-size:10px;font-weight:600;letter-spacing:0.14em;color:${isNext ? "#ff6b66" : "#8f95a6"};text-transform:uppercase;">ROUND ${idx + 1} / 20</div>
+                        <div style="font-size:17px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${circ ? `${circ.flag} ${esc(circ.name || circ.short)}` : esc(cid)}</div>
+                        <div style="font-size:12px;color:#b2b8c7;">${circ ? `${esc(circ.country)} • ${circ.len} km` : ""}</div>
                       </div>
                     </div>
-                    ${statusHtml}
+                    <div class="f1-cal-right">
+                      ${
+                        circ && circ.svgPath
+                          ? `<svg class="f1-cal-mini-svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+                               <path d="${esc(circ.svgPath)}" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" />
+                             </svg>`
+                          : ""
+                      }
+                      ${statusHtml}
+                    </div>
                   </div>
                 `;
               })
