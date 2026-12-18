@@ -112,6 +112,8 @@
       id: d.id,
       n: d.n,
       s: d.s,
+      code: d.c || "",
+      searchKey: norm([d.n, d.c || "", d.nat || "", d.altNat || "", ...(d.t || [])].join(" ")),
       nat: d.nat,
       altNat: d.altNat || "",
       yrs: d.yrs,
@@ -168,8 +170,15 @@
   function createInitialState() {
     const bronzeZeroWin = allCards.filter((c) => c.tier === "bronze" && c.w === 0);
     const silverPool = allCards.filter((c) => c.tier === "silver");
-    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)].id;
-    const starter = [pick(silverPool), pick(bronzeZeroWin), pick(bronzeZeroWin)];
+    const pickUnique = (arr, used) => {
+      const pool = arr.filter((c) => !used.has(c.id));
+      const src = pool.length ? pool : allCards.filter((c) => !used.has(c.id));
+      const chosen = src[Math.floor(Math.random() * src.length)] || allCards[0];
+      if (chosen) used.add(chosen.id);
+      return chosen ? chosen.id : "";
+    };
+    const used = new Set();
+    const starter = [pickUnique(silverPool, used), pickUnique(bronzeZeroWin, used), pickUnique(bronzeZeroWin, used)].filter(Boolean);
     return {
       coins: 500,
       tp: 80,
@@ -197,6 +206,26 @@
     return s;
   }
 
+  function sanitizeState(loaded) {
+    loaded.club = [...new Set((loaded.club || []).filter((id) => cardById.has(id)))];
+    while (loaded.club.length < 2 && allCards.length >= 2) {
+      const next = allCards.find((c) => !loaded.club.includes(c.id));
+      if (!next) break;
+      loaded.club.push(next.id);
+    }
+    if (!loaded.d1 || !loaded.club.includes(loaded.d1)) loaded.d1 = loaded.club[0];
+    if (!loaded.d2 || !loaded.club.includes(loaded.d2) || loaded.d2 === loaded.d1) {
+      loaded.d2 = loaded.club.find((id) => id !== loaded.d1) || loaded.club[0];
+    }
+    loaded.upgrades = loaded.upgrades && typeof loaded.upgrades === "object" ? loaded.upgrades : {};
+    loaded.rd = { aero: 1, engine: 1, chassis: 1, ers: 1, pit: 1, weather: 1, ...(loaded.rd || {}) };
+    loaded.wccPts = { "Your F1 Team": 0, ...Object.fromEntries(AI_RIVALS.map((r) => [r.team, 0])), ...(loaded.wccPts || {}) };
+    loaded.wdcPts = loaded.wdcPts && typeof loaded.wdcPts === "object" ? loaded.wdcPts : {};
+    if (!Array.isArray(loaded.calendar) || loaded.calendar.length < 20) loaded.calendar = buildCalendar20();
+    if (!Array.isArray(loaded.marketDeals) || !loaded.marketDeals.length) loaded.marketDeals = rollMarketDeals();
+    return loaded;
+  }
+
   function loadProfileState(prof) {
     const key = prof === "dev" ? FUT_DEV_KEY : FUT_KEY;
     let loaded = null;
@@ -206,14 +235,16 @@
     } catch (_) {}
     if (!loaded || !loaded.club || !loaded.club.length) {
       loaded = prof === "dev" ? createDevState() : createInitialState();
-      try {
-        localStorage.setItem(key, JSON.stringify(loaded));
-      } catch (_) {}
+    } else {
+      loaded = sanitizeState(loaded);
     }
     if (prof === "dev") {
       loaded.coins = Math.max(loaded.coins || 0, 9999999);
       loaded.tp = Math.max(loaded.tp || 0, 99999);
     }
+    try {
+      localStorage.setItem(key, JSON.stringify(loaded));
+    } catch (_) {}
     return loaded;
   }
 
@@ -385,6 +416,12 @@
   // =========================================================
   // TAB 1: SQUAD & 6-DEPT CAR R&D
   // =========================================================
+  function syncPreQualiLineup() {
+    if (rw && rw.phase === "pre_quali") {
+      initRaceWeekend();
+    }
+  }
+
   function renderSquadTab() {
     const c1 = getEffectiveCard(state.d1);
     const c2 = getEffectiveCard(state.d2);
@@ -404,10 +441,22 @@
       <div class="fut-scroll-pane">
       <div class="fut-grid-2">
         <div class="cq-card" style="max-width:100%;">
-          <h3 style="font-size:15px;">Active Driver Lineup (Team OVR: ${computeTeamOvr()})</h3>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <h3 style="font-size:15px;margin:0;">Active Driver Lineup (Team OVR: ${computeTeamOvr()})</h3>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="ctrl-btn" id="squad-swap-seats" style="padding:4px 10px;font-size:11.5px;">Swap D1 / D2</button>
+              <button type="button" class="ctrl-btn" id="squad-open-camp" style="padding:4px 10px;font-size:11.5px;">Change Lineup →</button>
+            </div>
+          </div>
           <div class="fut-grid-2" style="grid-template-columns:1fr 1fr;">
-            ${c1 ? renderCardHtml(c1) : ""}
-            ${c2 ? renderCardHtml(c2) : ""}
+            <div>
+              <div style="font-size:11px;font-weight:800;color:#38d9c0;margin-bottom:4px;">SEAT D1</div>
+              ${c1 ? renderCardHtml(c1) : ""}
+            </div>
+            <div>
+              <div style="font-size:11px;font-weight:800;color:#f5d061;margin-bottom:4px;">SEAT D2</div>
+              ${c2 ? renderCardHtml(c2) : ""}
+            </div>
           </div>
           <div class="cq-clue" style="font-size:12px;">
             <strong>Chemistry (${chem.pct}%):</strong> ${chem.links.map(esc).join(" • ")}
@@ -439,6 +488,25 @@
       </div>
     `;
 
+    const swapBtn = document.getElementById("squad-swap-seats");
+    if (swapBtn) {
+      swapBtn.addEventListener("click", () => {
+        const tmp = state.d1;
+        state.d1 = state.d2;
+        state.d2 = tmp;
+        saveState();
+        syncPreQualiLineup();
+        render();
+      });
+    }
+    const campBtn = document.getElementById("squad-open-camp");
+    if (campBtn) {
+      campBtn.addEventListener("click", () => {
+        if (typeof window.openPaddockGame === "function") window.openPaddockGame("fut", { futTab: "club" });
+        else window.switchFutTab("club");
+      });
+    }
+
     contentEl.querySelectorAll("[data-rd]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const k = btn.dataset.rd;
@@ -448,6 +516,7 @@
         state.coins -= cost;
         state.rd[k] = lvl + 1;
         saveState();
+        syncPreQualiLineup();
         if (sfx) sfx.correct();
         render();
       });
@@ -1448,18 +1517,52 @@
   // =========================================================
   let marketQuery = "";
   let marketTier = "";
+  let marketSort = "ovr_desc";
+  let marketHideOwned = false;
+  let marketLimit = 48;
 
-  function getMarketCatalogHtml() {
+  function getFilteredMarketCards() {
     const q = norm(marketQuery);
-    const catalog = allCards
-      .filter((c) => {
-        if (marketTier && c.tier !== marketTier) return false;
-        if (q && !c.s.includes(q)) return false;
-        return true;
-      })
-      .sort((a, b) => b.baseOvr - a.baseOvr)
-      .slice(0, 16);
-    return catalog.map((c) => renderCardHtml(c, { buyPrice: c.marketPrice })).join("");
+    const ownedSet = marketHideOwned ? new Set(state.club) : null;
+    const filtered = allCards.filter((c) => {
+      if (marketTier && c.tier !== marketTier) return false;
+      if (ownedSet && ownedSet.has(c.id)) return false;
+      if (q && !c.searchKey.includes(q)) return false;
+      return true;
+    });
+    if (marketSort === "ovr_asc") filtered.sort((a, b) => a.baseOvr - b.baseOvr || a.n.localeCompare(b.n));
+    else if (marketSort === "price_asc") filtered.sort((a, b) => a.marketPrice - b.marketPrice || b.baseOvr - a.baseOvr);
+    else if (marketSort === "price_desc") filtered.sort((a, b) => b.marketPrice - a.marketPrice || b.baseOvr - a.baseOvr);
+    else if (marketSort === "name") filtered.sort((a, b) => a.n.localeCompare(b.n));
+    else filtered.sort((a, b) => b.baseOvr - a.baseOvr || b.w - a.w || a.n.localeCompare(b.n));
+    return filtered;
+  }
+
+  function renderMarketGridInto(gridEl, footerEl) {
+    if (!gridEl) return;
+    const list = getFilteredMarketCards();
+    const shown = list.slice(0, marketLimit);
+    if (!shown.length) {
+      gridEl.innerHTML = `<div class="fut-empty-state">No drivers match your filter.</div>`;
+    } else {
+      gridEl.innerHTML = shown.map((c) => renderCardHtml(c, { buyPrice: c.marketPrice })).join("");
+    }
+    bindBuyButtons(gridEl);
+    bindHoloTilt(gridEl);
+    if (footerEl) {
+      const rem = list.length - shown.length;
+      footerEl.innerHTML = `
+        <span>Showing <strong>${shown.length}</strong> of <strong>${list.length}</strong> drivers (${allCards.length} total)</span>
+        ${rem > 0 ? `<div style="display:flex;gap:6px;">
+          <button type="button" class="ctrl-btn" id="mkt-load-more">Load +48 (${rem} left)</button>
+          <button type="button" class="ctrl-btn" id="mkt-show-all">Show All (${list.length})</button>
+        </div>` : ""}
+      `;
+      const moreBtn = document.getElementById("mkt-load-more");
+      if (moreBtn) moreBtn.addEventListener("click", () => { marketLimit += 48; renderMarketGridInto(gridEl, footerEl); });
+      const allBtn = document.getElementById("mkt-show-all");
+      if (allBtn) allBtn.addEventListener("click", () => { marketLimit = list.length; renderMarketGridInto(gridEl, footerEl); });
+    }
   }
 
   function openTransferSigningModal(id, price) {
@@ -1501,6 +1604,7 @@
         if (slot === "d1") state.d1 = id;
         else if (slot === "d2") state.d2 = id;
         saveState();
+        if (slot === "d1" || slot === "d2") syncPreQualiLineup();
         updatePills();
         if (sfx) sfx.win();
         addPoints(15, `Signed ${c.n}!`);
@@ -1685,6 +1789,7 @@
       if (state.d2 === id) state.d2 = state.club.find((x) => x !== state.d1) || state.club[0];
       state.coins += c.sellVal;
       saveState();
+      syncPreQualiLineup();
       updatePills();
 
       const buyer = AI_RIVALS[Math.floor(Math.random() * AI_RIVALS.length)];
@@ -1780,7 +1885,7 @@
 
       <div class="cq-card" style="max-width:100%;">
         <div class="dir-filter-row">
-          <input id="mkt-search" type="text" value="${esc(marketQuery)}" placeholder="Scout any F1 driver (e.g. Senna = 75,000 🪙)..." />
+          <input id="mkt-search" type="text" value="${esc(marketQuery)}" placeholder="Search name, code, team, nationality (e.g. Senna, VER, Ferrari)..." />
           <select id="mkt-tier">
             <option value="">All Tiers</option>
             <option value="icon" ${marketTier === "icon" ? "selected" : ""}>ICON (91+)</option>
@@ -1789,10 +1894,19 @@
             <option value="silver" ${marketTier === "silver" ? "selected" : ""}>SILVER (68–74)</option>
             <option value="bronze" ${marketTier === "bronze" ? "selected" : ""}>BRONZE (&lt;68)</option>
           </select>
+          <select id="mkt-sort">
+            <option value="ovr_desc" ${marketSort === "ovr_desc" ? "selected" : ""}>Sort: Highest OVR</option>
+            <option value="ovr_asc" ${marketSort === "ovr_asc" ? "selected" : ""}>Sort: Lowest OVR</option>
+            <option value="price_asc" ${marketSort === "price_asc" ? "selected" : ""}>Sort: Cheapest</option>
+            <option value="price_desc" ${marketSort === "price_desc" ? "selected" : ""}>Sort: Most Expensive</option>
+            <option value="name" ${marketSort === "name" ? "selected" : ""}>Sort: Name A–Z</option>
+          </select>
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-secondary);white-space:nowrap;cursor:pointer;">
+            <input type="checkbox" id="mkt-hide-owned" ${marketHideOwned ? "checked" : ""} /> Hide Owned
+          </label>
         </div>
-        <div class="fut-cards-grid" id="mkt-grid">
-          ${getMarketCatalogHtml()}
-        </div>
+        <div class="fut-cards-grid" id="mkt-grid"></div>
+        <div class="fut-catalog-footer" id="mkt-footer"></div>
       </div>
       </div>
     `;
@@ -1807,22 +1921,34 @@
         render();
       });
     }
+    const mktDeals = document.getElementById("mkt-deals");
+    if (mktDeals) bindBuyButtons(mktDeals);
+
     const mktGrid = document.getElementById("mkt-grid");
+    const mktFooter = document.getElementById("mkt-footer");
+    renderMarketGridInto(mktGrid, mktFooter);
+
     const sInp = document.getElementById("mkt-search");
     sInp.addEventListener("input", () => {
       marketQuery = sInp.value;
-      mktGrid.innerHTML = getMarketCatalogHtml();
-      bindBuyButtons(mktGrid);
-      bindHoloTilt(mktGrid);
+      marketLimit = 48;
+      renderMarketGridInto(mktGrid, mktFooter);
     });
     document.getElementById("mkt-tier").addEventListener("change", (e) => {
       marketTier = e.target.value;
-      mktGrid.innerHTML = getMarketCatalogHtml();
-      bindBuyButtons(mktGrid);
-      bindHoloTilt(mktGrid);
+      marketLimit = 48;
+      renderMarketGridInto(mktGrid, mktFooter);
     });
-
-    bindBuyButtons(contentEl);
+    document.getElementById("mkt-sort").addEventListener("change", (e) => {
+      marketSort = e.target.value;
+      marketLimit = 48;
+      renderMarketGridInto(mktGrid, mktFooter);
+    });
+    document.getElementById("mkt-hide-owned").addEventListener("change", (e) => {
+      marketHideOwned = e.target.checked;
+      marketLimit = 48;
+      renderMarketGridInto(mktGrid, mktFooter);
+    });
   }
 
   // =========================================================
@@ -2003,6 +2129,131 @@
       `;
     }
 
+    const renderCampBench = () => {
+      const benchEl = document.getElementById("tc-bench-strip");
+      if (!benchEl) return;
+      let list = state.club.map((id) => getEffectiveCard(id)).filter(Boolean);
+      const q2 = norm(campQuery);
+      if (q2) list = list.filter((c) => c.searchKey.includes(q2));
+      if (campSort === "sell") list.sort((a, b) => b.sellVal - a.sellVal);
+      else if (campSort === "lineup") {
+        list.sort((a, b) => {
+          const aIn = a.id === state.d1 ? 2 : a.id === state.d2 ? 1 : 0;
+          const bIn = b.id === state.d1 ? 2 : b.id === state.d2 ? 1 : 0;
+          return bIn - aIn || b.ovr - a.ovr;
+        });
+      } else {
+        list.sort((a, b) => b.ovr - a.ovr);
+      }
+
+      if (!list.length) {
+        benchEl.innerHTML = `<div class="fut-empty-state">No club drivers match "${esc(campQuery)}".</div>`;
+        return;
+      }
+
+      benchEl.innerHTML = list
+        .map((c) => {
+          const isSel = trTarget && trTarget.id === c.id;
+          const isD1 = state.d1 === c.id;
+          const isD2 = state.d2 === c.id;
+          const bayCol = tierColMap[c.tier] || "#38d9c0";
+          const fb = helmetSvg(c.n, c.color);
+          const ledCls = isD1 ? "" : isD2 ? "d2" : "res";
+          const ledTxt = isD1 ? "ACTIVE D1" : isD2 ? "ACTIVE D2" : "RESERVE";
+          const traitObj = c.trait ? CAMP_TRAITS.find((t) => t.name === c.trait) : null;
+          const pipsHtml = [1, 2, 3, 4, 5].map((n) => `<span class="tc-pip ${c.boost >= n ? "on" : ""}"></span>`).join("");
+          return `
+          <div class="tc-bay-pod ${isSel ? "selected" : ""}" data-select-camp="${c.id}" style="--bay-col:${bayCol};">
+            <div class="tc-bay-top">
+              <span class="tc-led-status"><span class="tc-led-dot ${ledCls}"></span>${ledTxt}</span>
+              <span style="font-size:13px;font-weight:900;color:${bayCol};">${c.ovr} <small style="font-size:9px;opacity:0.8;">${c.tier.toUpperCase()}</small></span>
+            </div>
+            <div class="tc-bay-main">
+              <img class="tc-bay-avatar" src="${esc(c.portrait || fb)}" alt="${esc(c.n)}" onerror="this.src='${fb}';" />
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:12.5px;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${flagOf(c.nat)}${esc(c.n)}</div>
+                <div style="font-size:10.5px;color:#b8b6c4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.lastTeam)} • ${c.w}W / ${c.wdc} WDC</div>
+              </div>
+            </div>
+            <div class="tc-mini-stats">
+              <div class="tc-ms-cell">
+                <div class="tc-ms-head"><span>QUA</span><strong>${c.stats.qua}</strong></div>
+                <div class="tc-ms-track"><div class="tc-ms-fill" style="width:${c.stats.qua}%;background:#38d9c0;"></div></div>
+              </div>
+              <div class="tc-ms-cell">
+                <div class="tc-ms-head"><span>RAC</span><strong>${c.stats.rac}</strong></div>
+                <div class="tc-ms-track"><div class="tc-ms-fill" style="width:${c.stats.rac}%;background:#ff6b4a;"></div></div>
+              </div>
+              <div class="tc-ms-cell">
+                <div class="tc-ms-head"><span>WET</span><strong>${c.stats.wet}</strong></div>
+                <div class="tc-ms-track"><div class="tc-ms-fill" style="width:${c.stats.wet}%;background:#4dabf7;"></div></div>
+              </div>
+            </div>
+            <div class="tc-pip-row">
+              <span class="tc-pips" title="Simulator Upgrades +${c.boost}/5"><span style="font-size:9px;font-weight:800;color:#9f9cb0;margin-right:2px;">SIM</span>${pipsHtml}</span>
+              <span class="tc-trait-mini ${traitObj ? "" : "none"}">${traitObj ? esc(traitObj.name) : "No Trait"}</span>
+            </div>
+            <div class="tc-bay-actions">
+              <button type="button" class="fut-btn-sm ${isSel ? "active-slot" : ""}" data-train="${c.id}">Train</button>
+              <button type="button" class="fut-btn-sm ${isD1 ? "active-slot" : ""}" data-set-d1="${c.id}">D1</button>
+              <button type="button" class="fut-btn-sm ${isD2 ? "active-slot" : ""}" data-set-d2="${c.id}">D2</button>
+              <button type="button" class="fut-btn-sm" data-sell="${c.id}" ${state.club.length <= 2 ? "disabled style='opacity:0.35'" : ""}>+${c.sellVal}🪙</button>
+            </div>
+          </div>`;
+        })
+        .join("");
+
+      bindBenchEvents(benchEl);
+    };
+
+    const bindBenchEvents = (root) => {
+      root.querySelectorAll("[data-select-camp]").forEach((wrap) => {
+        wrap.addEventListener("click", (e) => {
+          if (e.target.closest("button")) return;
+          trainingTargetId = wrap.dataset.selectCamp;
+          if (sfx && sfx.gtHover) sfx.gtHover();
+          render();
+        });
+      });
+      root.querySelectorAll("[data-set-d1]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const id = btn.dataset.setD1;
+          if (state.d2 === id) state.d2 = state.d1;
+          state.d1 = id;
+          trainingTargetId = id;
+          saveState();
+          syncPreQualiLineup();
+          render();
+        });
+      });
+      root.querySelectorAll("[data-set-d2]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const id = btn.dataset.setD2;
+          if (state.d1 === id) state.d1 = state.d2;
+          state.d2 = id;
+          trainingTargetId = id;
+          saveState();
+          syncPreQualiLineup();
+          render();
+        });
+      });
+      root.querySelectorAll("[data-train]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          trainingTargetId = btn.dataset.train;
+          render();
+        });
+      });
+      root.querySelectorAll("[data-sell]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openSellModal(btn.dataset.sell);
+        });
+      });
+    };
+
     contentEl.innerHTML = `
       ${heroLabHtml}
       <div class="cq-card tc-bench-card" style="max-width:100%;">
@@ -2020,73 +2271,22 @@
             </select>
           </div>
         </div>
-        <div class="tc-bench-strip">
-          ${owned
-            .map((c) => {
-              const isSel = trTarget && trTarget.id === c.id;
-              const isD1 = state.d1 === c.id;
-              const isD2 = state.d2 === c.id;
-              const bayCol = tierColMap[c.tier] || "#38d9c0";
-              const fb = helmetSvg(c.n, c.color);
-              const ledCls = isD1 ? "" : isD2 ? "d2" : "res";
-              const ledTxt = isD1 ? "ACTIVE D1" : isD2 ? "ACTIVE D2" : "RESERVE";
-              const traitObj = c.trait ? CAMP_TRAITS.find((t) => t.name === c.trait) : null;
-              const pipsHtml = [1, 2, 3, 4, 5].map((n) => `<span class="tc-pip ${c.boost >= n ? "on" : ""}"></span>`).join("");
-              return `
-              <div class="tc-bay-pod ${isSel ? "selected" : ""}" data-select-camp="${c.id}" style="--bay-col:${bayCol};">
-                <div class="tc-bay-top">
-                  <span class="tc-led-status"><span class="tc-led-dot ${ledCls}"></span>${ledTxt}</span>
-                  <span style="font-size:13px;font-weight:900;color:${bayCol};">${c.ovr} <small style="font-size:9px;opacity:0.8;">${c.tier.toUpperCase()}</small></span>
-                </div>
-                <div class="tc-bay-main">
-                  <img class="tc-bay-avatar" src="${esc(c.portrait || fb)}" alt="${esc(c.n)}" onerror="this.src='${fb}';" />
-                  <div style="min-width:0;flex:1;">
-                    <div style="font-size:12.5px;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${flagOf(c.nat)}${esc(c.n)}</div>
-                    <div style="font-size:10.5px;color:#b8b6c4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.lastTeam)} • ${c.w}W / ${c.wdc} WDC</div>
-                  </div>
-                </div>
-                <div class="tc-mini-stats">
-                  <div class="tc-ms-cell">
-                    <div class="tc-ms-head"><span>QUA</span><strong>${c.stats.qua}</strong></div>
-                    <div class="tc-ms-track"><div class="tc-ms-fill" style="width:${c.stats.qua}%;background:#38d9c0;"></div></div>
-                  </div>
-                  <div class="tc-ms-cell">
-                    <div class="tc-ms-head"><span>RAC</span><strong>${c.stats.rac}</strong></div>
-                    <div class="tc-ms-track"><div class="tc-ms-fill" style="width:${c.stats.rac}%;background:#ff6b4a;"></div></div>
-                  </div>
-                  <div class="tc-ms-cell">
-                    <div class="tc-ms-head"><span>WET</span><strong>${c.stats.wet}</strong></div>
-                    <div class="tc-ms-track"><div class="tc-ms-fill" style="width:${c.stats.wet}%;background:#4dabf7;"></div></div>
-                  </div>
-                </div>
-                <div class="tc-pip-row">
-                  <span class="tc-pips" title="Simulator Upgrades +${c.boost}/5"><span style="font-size:9px;font-weight:800;color:#9f9cb0;margin-right:2px;">SIM</span>${pipsHtml}</span>
-                  <span class="tc-trait-mini ${traitObj ? "" : "none"}">${traitObj ? esc(traitObj.name) : "No Trait"}</span>
-                </div>
-                <div class="tc-bay-actions">
-                  <button type="button" class="fut-btn-sm ${isSel ? "active-slot" : ""}" data-train="${c.id}">Train</button>
-                  <button type="button" class="fut-btn-sm ${isD1 ? "active-slot" : ""}" data-set-d1="${c.id}">D1</button>
-                  <button type="button" class="fut-btn-sm ${isD2 ? "active-slot" : ""}" data-set-d2="${c.id}">D2</button>
-                  <button type="button" class="fut-btn-sm" data-sell="${c.id}" ${state.club.length <= 2 ? "disabled style='opacity:0.35'" : ""}>+${c.sellVal}🪙</button>
-                </div>
-              </div>`;
-            })
-            .join("")}
-        </div>
+        <div class="tc-bench-strip" id="tc-bench-strip"></div>
       </div>
     `;
 
+    renderCampBench();
+
     const cSearch = document.getElementById("camp-search");
     if (cSearch) cSearch.addEventListener("input", () => {
-      const pos = cSearch.selectionStart;
       campQuery = cSearch.value;
-      renderClubTab();
-      bindHoloTilt(contentEl);
-      const nextInp = document.getElementById("camp-search");
-      if (nextInp) { nextInp.focus(); nextInp.setSelectionRange(pos, pos); }
+      renderCampBench();
     });
     const cSort = document.getElementById("camp-sort");
-    if (cSort) cSort.addEventListener("change", () => { campSort = cSort.value; renderClubTab(); bindHoloTilt(contentEl); });
+    if (cSort) cSort.addEventListener("change", () => {
+      campSort = cSort.value;
+      renderCampBench();
+    });
 
     const bTp = document.getElementById("tr-boost-tp");
     if (bTp) bTp.addEventListener("click", () => {
@@ -2095,6 +2295,7 @@
       state.upgrades[trTarget.id] = { ...(state.upgrades[trTarget.id] || {}), boost: trTarget.boost + 1 };
       campFlashTs = Date.now();
       saveState();
+      syncPreQualiLineup();
       if (sfx) sfx.win();
       addPoints(10, `${trTarget.n} +1 OVR!`);
       render();
@@ -2107,6 +2308,7 @@
       state.upgrades[trTarget.id] = { ...(state.upgrades[trTarget.id] || {}), boost: trTarget.boost + 1 };
       campFlashTs = Date.now();
       saveState();
+      syncPreQualiLineup();
       if (sfx) sfx.win();
       addPoints(10, `${trTarget.n} +1 OVR!`);
       render();
@@ -2119,55 +2321,14 @@
         state.upgrades[trTarget.id] = { ...(state.upgrades[trTarget.id] || {}), trait: btn.dataset.setTrait };
         campFlashTs = Date.now();
         saveState();
+        syncPreQualiLineup();
         if (sfx) sfx.win();
         render();
       });
     });
 
-    contentEl.querySelectorAll("[data-select-camp]").forEach((wrap) => {
-      wrap.addEventListener("click", (e) => {
-        if (e.target.closest("button")) return;
-        trainingTargetId = wrap.dataset.selectCamp;
-        if (sfx && sfx.gtHover) sfx.gtHover();
-        render();
-      });
-    });
-
-    contentEl.querySelectorAll("[data-set-d1]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const id = btn.dataset.setD1;
-        if (state.d2 === id) state.d2 = state.d1;
-        state.d1 = id;
-        trainingTargetId = id;
-        saveState();
-        render();
-      });
-    });
-    contentEl.querySelectorAll("[data-set-d2]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const id = btn.dataset.setD2;
-        if (state.d1 === id) state.d1 = state.d2;
-        state.d2 = id;
-        trainingTargetId = id;
-        saveState();
-        render();
-      });
-    });
-    contentEl.querySelectorAll("[data-train]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        trainingTargetId = btn.dataset.train;
-        render();
-      });
-    });
-    contentEl.querySelectorAll("[data-sell]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        openSellModal(btn.dataset.sell);
-      });
-    });
+    const heroLabEl = contentEl.querySelector(".tc-hero-lab");
+    if (heroLabEl) bindBenchEvents(heroLabEl);
   }
 
   // =========================================================
@@ -2187,14 +2348,33 @@
 
   let rw = null;
   let rwRafId = null;
+  let rwMinigameRaf = null;
+  let rwMinigameTimer = null;
   let rwLastFrameTs = 0;
   let rwLastHudTs = 0;
+  let standingsMode = "wcc"; // wcc | wdc
 
   function stopRaceLoop() {
     if (rwRafId) {
       cancelAnimationFrame(rwRafId);
       rwRafId = null;
     }
+  }
+
+  function stopMinigameLoop() {
+    if (rwMinigameRaf) {
+      cancelAnimationFrame(rwMinigameRaf);
+      rwMinigameRaf = null;
+    }
+    if (rwMinigameTimer) {
+      clearTimeout(rwMinigameTimer);
+      rwMinigameTimer = null;
+    }
+  }
+
+  function clearOverlayHost() {
+    const host = document.getElementById("rw-radio-host");
+    if (host) host.innerHTML = "";
   }
 
   function buildTrackLut(svgPath) {
@@ -2325,6 +2505,8 @@
 
   function initRaceWeekend() {
     stopRaceLoop();
+    stopMinigameLoop();
+    clearOverlayHost();
     if (state.raceIdx >= 20) {
       rw = null;
       return;
@@ -2365,6 +2547,7 @@
       cars: [],
       logs: [],
       pitWindow: null,
+      pitQueueModals: [],
       activeRadio: null,
       lastRadioLap: -4,
       triggeredRadios: new Set(),
@@ -2450,6 +2633,8 @@
   function finalizeQualifying(skillBonusD1 = 0, skillBonusD2 = 0) {
     if (!rw) return;
     stopRaceLoop();
+    stopMinigameLoop();
+    clearOverlayHost();
     const strat = rw.qualiStrat || "clean";
     rw.cars.forEach((c) => {
       let stratMod = 0;
@@ -2484,33 +2669,96 @@
     renderSeasonTab();
   }
 
-  function startInteractiveQualifying() {
-    if (!rw || rw.phase !== "pre_quali") return;
-    rw.phase = "quali_live";
-    rw.quali = {
-      prog: 0, // 0..1 flying lap progress
-      cursor: 12,
-      dir: 1,
-      apexLocked: false,
-      apexBonus: 0,
-      apexLabel: "",
-      sectors: [null, null, null], // purple | green | yellow
-    };
-    rw.cars.forEach((c, i) => {
-      c.laps = c.isPlayer ? (c.key === "D1" ? 0 : -0.05) : (i * 0.05) % 1;
-    });
-    if (sfx) sfx.drsOpen();
-    renderSeasonTab();
+  function lockQualiApex() {
+    if (!rw || !rw.quali || rw.quali.apexLocked) return;
+    const cur = rw.quali.cursor;
+    rw.quali.apexLocked = true;
+    const distFromCenter = Math.abs(cur - 50);
+    let resCls = "res-slow";
+    if (distFromCenter <= 14) {
+      rw.quali.apexBonus = 4.6;
+      rw.quali.apexLabel = "Perfect Apex (-0.45s)";
+      resCls = "res-perfect";
+      if (sfx) sfx.drsOpen();
+    } else if (distFromCenter <= 28) {
+      rw.quali.apexBonus = 2.1;
+      rw.quali.apexLabel = "Clean Apex (-0.20s)";
+      resCls = "res-good";
+      if (sfx) sfx.correct();
+    } else {
+      rw.quali.apexBonus = -1.2;
+      rw.quali.apexLabel = "Wide Over Kerb (+0.12s)";
+      resCls = "res-slow";
+      if (sfx) sfx.wrong();
+    }
+    const apexBtn = document.getElementById("rw-quali-apex");
+    if (apexBtn) {
+      apexBtn.disabled = true;
+      apexBtn.textContent = rw.quali.apexLabel;
+    }
+    const resEl = document.getElementById("rw-quali-result");
+    if (resEl) {
+      resEl.className = `rw-minigame-result ${resCls}`;
+      resEl.textContent = rw.quali.apexLabel;
+      resEl.style.display = "block";
+    }
+  }
 
+  function renderQualiOverlay() {
+    const host = document.getElementById("rw-radio-host");
+    if (!host || !rw || rw.phase !== "quali_live" || !rw.quali) return;
+    const q = rw.quali;
+    host.innerHTML = `
+      <div class="rw-radio-overlay">
+        <div class="rw-radio-card" style="--radio-col:#ffe066;max-width:540px;">
+          <div class="rw-radio-head">
+            <span class="rw-radio-badge">QUALIFYING FLYING LAP</span>
+            <span id="rw-quali-prog-txt" style="font-size:12px;font-weight:800;color:var(--text-secondary);">${Math.min(100, Math.round(q.prog * 100))}% • ${esc(rw.circuit.short)}</span>
+          </div>
+          <div class="rw-radio-title">Hit the Green DRS / Apex Window</div>
+          <div class="rw-minigame-meter">
+            <div class="qh-green" style="left:36%;width:28%;"></div>
+            <div class="qh-needle" id="rw-quali-needle" style="left:${q.cursor}%;"></div>
+          </div>
+          <div class="rw-minigame-result" id="rw-quali-result" style="display:${q.apexLocked ? "block" : "none"};">${esc(q.apexLabel)}</div>
+          <div class="rw-sector-row">
+            <div class="rw-sector-box" id="rw-q-sec-0">SECTOR 1: ...</div>
+            <div class="rw-sector-box" id="rw-q-sec-1">SECTOR 2: ...</div>
+            <div class="rw-sector-box" id="rw-q-sec-2">SECTOR 3: ...</div>
+          </div>
+          <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;">
+            <button type="button" class="ctrl-btn primary" id="rw-quali-apex" style="flex:1;padding:10px 14px;font-size:14px;" ${q.apexLocked ? "disabled" : ""}>${q.apexLocked ? esc(q.apexLabel) : "Nail Apex / DRS (SPACE)"}</button>
+            <button type="button" class="ctrl-btn" id="rw-quali-finish" style="padding:10px 12px;font-size:12px;">Finish Lap</button>
+          </div>
+        </div>
+      </div>
+    `;
+    updateQualiLiveDOM();
+    const apexBtn = document.getElementById("rw-quali-apex");
+    if (apexBtn) apexBtn.addEventListener("click", lockQualiApex);
+    const finBtn = document.getElementById("rw-quali-finish");
+    if (finBtn) finBtn.addEventListener("click", () => {
+      if (rw && rw.quali) finalizeQualifying(rw.quali.apexBonus, rw.quali.apexBonus * 0.65);
+    });
+  }
+
+  function resumeQualiLoop() {
+    if (!rw || rw.phase !== "quali_live" || !rw.quali) return;
+    renderQualiOverlay();
     stopRaceLoop();
     let lastTs = performance.now();
     const tickQuali = (now) => {
       if (!rw || rw.phase !== "quali_live" || !rw.quali) return;
+      const viewFut = document.getElementById("view-fut");
+      if (!viewFut || viewFut.classList.contains("hidden") || activeTab !== "season") {
+        stopRaceLoop();
+        return;
+      }
       const dt = Math.min(0.06, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
 
       const q = rw.quali;
-      q.prog += dt / 6.2; // 6.2s thrilling live flying lap!
+      q.prog += dt / 6.2;
       if (!q.apexLocked) {
         q.cursor += q.dir * dt * 130;
         if (q.cursor >= 100) { q.cursor = 100; q.dir = -1; }
@@ -2545,8 +2793,11 @@
 
       const needle = document.getElementById("rw-quali-needle");
       if (needle) needle.style.left = `${q.cursor}%`;
+      const pct = Math.min(100, Math.round(q.prog * 100));
+      const progTxt = document.getElementById("rw-quali-prog-txt");
+      if (progTxt) progTxt.textContent = `${pct}% • ${rw.circuit.short}`;
       const lapTxt = document.getElementById("rw-lap-text");
-      if (lapTxt) lapTxt.textContent = `FLYING LAP ${Math.min(100, Math.round(q.prog * 100))}%`;
+      if (lapTxt) lapTxt.textContent = `FLYING LAP ${pct}%`;
 
       drawRadarCanvas(now);
 
@@ -2559,13 +2810,33 @@
     rwRafId = requestAnimationFrame(tickQuali);
   }
 
+  function startInteractiveQualifying() {
+    if (!rw || rw.phase !== "pre_quali") return;
+    rw.phase = "quali_live";
+    rw.quali = {
+      prog: 0,
+      cursor: 12,
+      dir: 1,
+      apexLocked: false,
+      apexBonus: 0,
+      apexLabel: "",
+      sectors: [null, null, null],
+    };
+    rw.cars.forEach((c, i) => {
+      c.laps = c.isPlayer ? (c.key === "D1" ? 0 : -0.05) : (i * 0.05) % 1;
+    });
+    if (sfx) sfx.drsOpen();
+    renderSeasonTab();
+    resumeQualiLoop();
+  }
+
   function updateQualiLiveDOM() {
     if (!rw || !rw.quali) return;
     rw.quali.sectors.forEach((col, i) => {
       const box = document.getElementById(`rw-q-sec-${i}`);
       if (box && col) {
         box.className = `rw-sector-box sec-${col}`;
-        box.textContent = `SECTOR ${i + 1}: ${col === "purple" ? "🟣 PURPLE!" : col === "green" ? "🟢 PERSONAL BEST" : "🟡 SOLID"}`;
+        box.textContent = `SECTOR ${i + 1}: ${col === "purple" ? "PURPLE" : col === "green" ? "BEST" : "SOLID"}`;
       }
     });
   }
@@ -2613,9 +2884,15 @@
 
   function openRadioDecision(cfg) {
     if (!rw || rw.activeRadio || rw.phase !== "racing") return;
+    if (rw.pitWindow) {
+      // Wait if pit stop modal is currently open by queueing? Or keep pit modal first.
+      return;
+    }
     rw.activeRadio = cfg;
     rw.paused = true;
     rw.lastRadioLap = rw.leaderLap;
+    const pBtn = document.getElementById("rw-pause");
+    if (pBtn) pBtn.textContent = "▶ Resume";
     if (sfx) {
       if (cfg.sound === "sc" && sfx.safetyCar) sfx.safetyCar();
       else if (cfg.sound === "red" && sfx.redFlag) sfx.redFlag();
@@ -2627,13 +2904,137 @@
   function closeRadioDecision(keepPaused = false) {
     if (!rw) return;
     rw.activeRadio = null;
+    clearOverlayHost();
+    if (!keepPaused && rw.pitQueueModals && rw.pitQueueModals.length) {
+      maybeOpenNextPitModal();
+      return;
+    }
     rw.paused = Boolean(keepPaused);
-    const host = document.getElementById("rw-radio-host");
-    if (host) host.innerHTML = "";
     const pBtn = document.getElementById("rw-pause");
     if (pBtn) pBtn.textContent = rw.paused ? "▶ Resume" : "⏸ Pause";
     syncPitWallButtons();
     updateRaceLiveDOM();
+  }
+
+  function resolvePitStopMinigame() {
+    if (!rw || !rw.pitWindow || rw.pitWindow.resolved) return;
+    const pw = rw.pitWindow;
+    pw.resolved = true;
+    stopMinigameLoop();
+
+    const cur = pw.cursor;
+    const greenWidth = Math.min(44, 28 + (state.rd.pit - 1) * 1.6);
+    const greenLeft = (100 - greenWidth) / 2;
+    const distFromCenter = Math.abs(cur - 50);
+    const target = rw.cars.find((x) => x.key === pw.carKey);
+
+    let resText = "Standard 2.9s Stop";
+    let resCls = "res-slow";
+    if (distFromCenter <= greenWidth * 0.28 && target && !target.dnf) {
+      target.laps += 0.036;
+      resText = "Purple 1.9s Stop (-1.8s gained)";
+      resCls = "res-perfect";
+      pushRaceLog(`⚡ PURPLE 1.9s PIT STOP for ${target.short}! (-1.8s gained)`, "pit");
+      if (sfx) sfx.drsOpen();
+    } else if (cur >= greenLeft && cur <= greenLeft + greenWidth && target && !target.dnf) {
+      target.laps += 0.022;
+      resText = "Clean 2.3s Stop (-1.1s gained)";
+      resCls = "res-good";
+      pushRaceLog(`🔧 Clean 2.3s pit stop for ${target.short}! (-1.1s gained)`, "pit");
+      if (sfx) sfx.correct();
+    } else {
+      pushRaceLog(`🔧 Standard 2.9s pit stop for ${pw.carShort}.`, "pit");
+      if (sfx) sfx.light();
+    }
+
+    const btn = document.getElementById("rw-nail-pit");
+    if (btn) { btn.disabled = true; btn.textContent = resText; }
+    const resEl = document.getElementById("rw-pit-result");
+    if (resEl) {
+      resEl.className = `rw-minigame-result ${resCls}`;
+      resEl.textContent = resText;
+      resEl.style.display = "block";
+    }
+
+    rwMinigameTimer = setTimeout(() => {
+      rwMinigameTimer = null;
+      if (!rw) return;
+      rw.pitWindow = null;
+      clearOverlayHost();
+      if (rw.pitQueueModals && rw.pitQueueModals.length && rw.phase === "racing") {
+        maybeOpenNextPitModal();
+        return;
+      }
+      rw.paused = false;
+      const pBtn = document.getElementById("rw-pause");
+      if (pBtn) pBtn.textContent = "⏸ Pause";
+      syncPitWallButtons();
+      updateRaceLiveDOM();
+    }, 750);
+  }
+
+  function renderPitStopOverlay() {
+    const host = document.getElementById("rw-radio-host");
+    if (!host || !rw || !rw.pitWindow || rw.phase !== "racing") return;
+    const pw = rw.pitWindow;
+    const greenWidth = Math.min(44, 28 + (state.rd.pit - 1) * 1.6);
+    const greenLeft = (100 - greenWidth) / 2;
+    const tyreInfo = TYRES[pw.tyre] || TYRES.M;
+
+    host.innerHTML = `
+      <div class="rw-radio-overlay">
+        <div class="rw-radio-card" style="--radio-col:#ffd43b;max-width:520px;">
+          <div class="rw-radio-head">
+            <span class="rw-radio-badge">PIT STOP — ${esc(pw.carKey)}${pw.isDoubleStack ? " (DOUBLE STACK)" : ""}</span>
+            <span style="font-size:11.5px;font-weight:800;color:var(--text-secondary);">LAP ${rw.leaderLap}/${rw.totalLaps} • RACE PAUSED</span>
+          </div>
+          <div class="rw-radio-title">${esc(pw.carName)} — Fitting ${esc(tyreInfo.name)}s (Stop #${pw.stopNum})</div>
+          <div class="rw-radio-body">Hit the green release window for a fast stop. Center hits earn a 1.9s Purple Stop.</div>
+          <div class="rw-minigame-meter">
+            <div class="qh-green" style="left:${greenLeft}%;width:${greenWidth}%;"></div>
+            <div class="qh-needle" id="rw-pit-needle" style="left:${pw.cursor}%;"></div>
+          </div>
+          <div class="rw-minigame-result" id="rw-pit-result" style="display:none;"></div>
+          <button type="button" class="ctrl-btn primary" id="rw-nail-pit" style="padding:11px 16px;font-size:14px;">Release Car (SPACE)</button>
+        </div>
+      </div>
+    `;
+
+    const btn = document.getElementById("rw-nail-pit");
+    if (btn) btn.addEventListener("click", resolvePitStopMinigame);
+
+    stopMinigameLoop();
+    let lastTs = performance.now();
+    const tickPit = (now) => {
+      if (!rw || !rw.pitWindow || rw.pitWindow.resolved || rw.phase !== "racing") {
+        rwMinigameRaf = null;
+        return;
+      }
+      const viewFut = document.getElementById("view-fut");
+      if (!viewFut || viewFut.classList.contains("hidden") || activeTab !== "season") {
+        rwMinigameRaf = null;
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+      pw.cursor += pw.dir * dt * 115;
+      if (pw.cursor >= 100) { pw.cursor = 100; pw.dir = -1; }
+      else if (pw.cursor <= 0) { pw.cursor = 0; pw.dir = 1; }
+      const needle = document.getElementById("rw-pit-needle");
+      if (needle) needle.style.left = `${pw.cursor}%`;
+      rwMinigameRaf = requestAnimationFrame(tickPit);
+    };
+    rwMinigameRaf = requestAnimationFrame(tickPit);
+  }
+
+  function maybeOpenNextPitModal() {
+    if (!rw || rw.phase !== "racing" || rw.activeRadio || rw.pitWindow) return;
+    if (!rw.pitQueueModals || !rw.pitQueueModals.length) return;
+    rw.pitWindow = rw.pitQueueModals.shift();
+    rw.paused = true;
+    const pBtn = document.getElementById("rw-pause");
+    if (pBtn) pBtn.textContent = "▶ Resume";
+    renderPitStopOverlay();
   }
 
   function renderRadioOverlay() {
@@ -2781,7 +3182,7 @@
               title: `🔧 Box BOTH Cars for ${TYRES[recT].name}s (Cheap Stop)`,
               sub: "Both cars pit this lap — huge undercut, slight 1.5s double-stack delay for trailing car",
               action: () => {
-                activePlayer.forEach((c) => { c.pitQueue = recT; });
+                activePlayer.forEach((c) => { c.pitQueue = recT; c.pitLap = rw.leaderLap; });
                 pushRaceLog(`🎧 RADIO: Double-stack call! Both cars boxing for ${TYRES[recT].name}s under SC!`, "radio");
               },
             },
@@ -2790,6 +3191,7 @@
               sub: `${trailP ? `${trailP.short} stays out for track position!` : "Take cheap pit window"}`,
               action: () => {
                 leadP.pitQueue = recT;
+                leadP.pitLap = rw.leaderLap;
                 pushRaceLog(`🎧 RADIO: Box ${leadP.short} for ${TYRES[recT].name}s under SC!`, "radio");
               },
             },
@@ -2988,8 +3390,20 @@
         `🔧 Lap ${curLap}: ${car.short} boxed for ${TYRES[newTyre].name}s (Stop #${car.stops}${isDoubleStack ? " • Double Stack" : ""}${repairPenalty ? " + Repair" : ""})`,
         "pit"
       );
-      rw.pitWindow = { carKey: car.key, cursor: 8, dir: 1, ttl: 4.8 };
+      if (!rw.pitQueueModals) rw.pitQueueModals = [];
+      rw.pitQueueModals.push({
+        carKey: car.key,
+        carName: car.name,
+        carShort: car.short,
+        tyre: newTyre,
+        stopNum: car.stops,
+        isDoubleStack,
+        cursor: 8,
+        dir: 1,
+        resolved: false,
+      });
       if (sfx) sfx.wheelGun();
+      maybeOpenNextPitModal();
     }
   }
 
@@ -2997,17 +3411,6 @@
     if (!rw || rw.phase !== "racing" || rw.paused) return;
     const simDt = dtRealSec * rw.speedMult;
     rw.raceTimeSec += simDt;
-
-    // Pit wheel-gun boost cursor updates smoothly in real time
-    if (rw.pitWindow) {
-      rw.pitWindow.cursor += rw.pitWindow.dir * dtRealSec * 125;
-      rw.pitWindow.ttl -= dtRealSec;
-      if (rw.pitWindow.cursor >= 100) { rw.pitWindow.cursor = 100; rw.pitWindow.dir = -1; }
-      else if (rw.pitWindow.cursor <= 0) { rw.pitWindow.cursor = 0; rw.pitWindow.dir = 1; }
-      if (rw.pitWindow.ttl <= 0) {
-        rw.pitWindow = null;
-      }
-    }
 
     // Track wetness smoothly interpolates toward the lap's target wetness curve
     const targetWet = rw.weather.curve[Math.min(rw.totalLaps, rw.leaderLap)] || 0;
@@ -3129,12 +3532,11 @@
         else speedMul = 0.56;
       }
 
-      const prevLapInt = Math.floor(c.laps);
       c.laps += lapFracPerSec * speedMul * simDt;
       const newLapInt = Math.floor(c.laps);
 
-      // Lap completion logic
-      if (newLapInt > prevLapInt && newLapInt >= 1) {
+      // Lap completion logic (compare against completedLaps so pit-stop lap deduction never re-triggers the same lap)
+      if (newLapInt > c.completedLaps && newLapInt >= 1) {
         const lapTime = rw.raceTimeSec - c.lapStartTime;
         if (c.completedLaps >= 1 && lapTime > 3.5 && rw.flag === "GREEN") {
           const scaledLapSec = 72 + (lapTime - BASE_LAP_SEC) * 5.2;
@@ -3216,6 +3618,7 @@
                     sub: "Restores 100% aero pace (+6s nose swap time)",
                     action: () => {
                       c.pitQueue = rw.wetness >= 30 ? "I" : "M";
+                      c.pitLap = rw.leaderLap;
                       pushRaceLog(`🎧 RADIO: Box ${c.short} for front wing repair & fresh tyres!`, "radio");
                     },
                   },
@@ -3642,25 +4045,58 @@
   }
 
   document.addEventListener("keydown", (e) => {
-    if (e.code === "Space" && rw && rw.phase === "racing" && !rw.activeRadio && activeTab === "season") {
-      const viewFut = document.getElementById("view-fut");
-      if (viewFut && !viewFut.classList.contains("hidden") && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) {
+    const viewFut = document.getElementById("view-fut");
+    const futVisible = viewFut && !viewFut.classList.contains("hidden");
+    const inInput = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
+
+    if (e.code === "Escape" && futVisible && !packModal.classList.contains("hidden")) {
+      const dismissBtn =
+        document.getElementById("sign-cancel") ||
+        document.getElementById("sell-cancel") ||
+        document.getElementById("leg-close") ||
+        document.getElementById("wk-close") ||
+        document.getElementById("sign-done") ||
+        document.getElementById("sell-done");
+      if (dismissBtn) {
         e.preventDefault();
-        rw.paused = !rw.paused;
-        const pBtn = document.getElementById("rw-pause");
-        if (pBtn) pBtn.textContent = rw.paused ? "▶ Resume" : "⏸ Pause";
+        dismissBtn.click();
       }
+      return;
+    }
+
+    if (!futVisible || inInput || activeTab !== "season" || !rw) return;
+
+    if (e.code === "Space" || e.code === "Enter") {
+      if (rw.phase === "racing" && rw.pitWindow && !rw.pitWindow.resolved) {
+        e.preventDefault();
+        resolvePitStopMinigame();
+        return;
+      }
+      if (rw.phase === "quali_live" && rw.quali && !rw.quali.apexLocked) {
+        e.preventDefault();
+        lockQualiApex();
+        return;
+      }
+    }
+
+    if (e.code === "Space" && rw.phase === "racing" && !rw.activeRadio && !rw.pitWindow) {
+      e.preventDefault();
+      rw.paused = !rw.paused;
+      const pBtn = document.getElementById("rw-pause");
+      if (pBtn) pBtn.textContent = rw.paused ? "▶ Resume" : "⏸ Pause";
     }
   });
 
   function finishLiveRace() {
     stopRaceLoop();
+    stopMinigameLoop();
     rw.phase = "finished";
     rw.activeRadio = null;
+    rw.pitWindow = null;
+    rw.pitQueueModals = [];
     rw.shellBuilt = false;
 
-    const host = document.getElementById("rw-radio-host");
-    if (host) host.innerHTML = "";
+    clearOverlayHost();
 
     // Enforce real F1 mandatory pit & 2-dry-compound rules (+25s FIA penalty!)
     rw.cars.forEach((c) => {
@@ -3970,46 +4406,6 @@
         .map((l) => `<div class="rw-log-item log-${l.type || "info"}">${esc(l.text)}</div>`)
         .join("");
     }
-
-    // Optional timed Wheel-Gun Pit Stop Boost bar
-    const pitBox = document.getElementById("rw-pit-boost-slot");
-    if (pitBox) {
-      if (rw.pitWindow) {
-        if (!pitBox.querySelector("#rw-nail-pit")) {
-          const greenWidth = Math.min(44, 28 + (state.rd.pit - 1) * 1.6);
-          const greenLeft = (100 - greenWidth) / 2;
-          pitBox.innerHTML = `<div class="rw-pit-boost-box">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;font-weight:800;">
-              <span>🔧 ${rw.pitWindow.carKey} IN PIT BOX! Hit green zone for a Purple 1.9s Stop (-1.5s gained)!</span>
-              <button type="button" class="ctrl-btn primary" id="rw-nail-pit" style="padding:4px 12px;font-size:11.5px;">⚡ NAIL PIT STOP!</button>
-            </div>
-            <div class="qh-meter" style="height:22px;">
-              <div class="qh-green" style="left:${greenLeft}%;width:${greenWidth}%;"></div>
-              <div class="qh-needle" id="rw-pit-needle" style="left:${rw.pitWindow.cursor}%;"></div>
-            </div>
-          </div>`;
-          document.getElementById("rw-nail-pit").addEventListener("click", () => {
-            if (!rw.pitWindow) return;
-            const cur = rw.pitWindow.cursor;
-            const target = rw.cars.find((x) => x.key === rw.pitWindow.carKey);
-            if (cur >= greenLeft && cur <= greenLeft + greenWidth && target && !target.dnf) {
-              target.laps += 0.032;
-              pushRaceLog(`⚡ PURPLE 1.9s PIT STOP for ${target.short}! (+1.5s gained on rivals!)`, "pit");
-              if (sfx) sfx.drsOpen();
-            } else {
-              pushRaceLog(`🔧 Standard 2.8s pit stop completed.`, "pit");
-            }
-            rw.pitWindow = null;
-            pitBox.innerHTML = "";
-          });
-        } else {
-          const needle = document.getElementById("rw-pit-needle");
-          if (needle) needle.style.left = `${rw.pitWindow.cursor}%`;
-        }
-      } else if (pitBox.innerHTML !== "") {
-        pitBox.innerHTML = "";
-      }
-    }
   }
 
   function renderSeasonTab() {
@@ -4157,17 +4553,7 @@
         : rw.phase === "quali_live"
         ? `<div class="rw-quali-panel">
              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-               <strong style="font-size:14px;color:#ffe066;">⚡ LIVE FLYING LAP — Nail the green DRS / Apex window for up to -0.45s!</strong>
-               <button type="button" class="ctrl-btn primary" id="rw-quali-apex" ${rw.quali && rw.quali.apexLocked ? "disabled style='opacity:0.6'" : ""}>${rw.quali && rw.quali.apexLocked ? esc(rw.quali.apexLabel) : "⚡ NAIL APEX / DRS!"}</button>
-             </div>
-             <div class="qh-meter" style="height:22px;">
-               <div class="qh-green" style="left:36%;width:28%;"></div>
-               <div class="qh-needle" id="rw-quali-needle" style="left:${rw.quali ? rw.quali.cursor : 10}%;"></div>
-             </div>
-             <div class="rw-sector-row">
-               <div class="rw-sector-box" id="rw-q-sec-0">SECTOR 1: ...</div>
-               <div class="rw-sector-box" id="rw-q-sec-1">SECTOR 2: ...</div>
-               <div class="rw-sector-box" id="rw-q-sec-2">SECTOR 3: ...</div>
+               <strong style="font-size:13.5px;color:#ffe066;">Flying Lap in progress — complete the Apex / DRS timing window.</strong>
              </div>
            </div>`
         : rw.phase === "grid_ready"
@@ -4301,15 +4687,29 @@
               })
               .join("")}
           </div>
-          <h3 style="font-size:14px;margin:4px 0 0;">🏆 Constructors' Championship (WCC)</h3>
+          <div class="rw-standings-head">
+            <h3 style="font-size:14px;margin:0;">${standingsMode === "wdc" ? "Drivers' Standings (WDC)" : "Constructors' Standings (WCC)"}</h3>
+            <div style="display:flex;gap:4px;">
+              <button type="button" class="rw-mini-btn ${standingsMode === "wcc" ? "active" : ""}" data-standings-tab="wcc">WCC</button>
+              <button type="button" class="rw-mini-btn ${standingsMode === "wdc" ? "active" : ""}" data-standings-tab="wdc">WDC</button>
+            </div>
+          </div>
+          <div style="max-height:210px;overflow-y:auto;">
           <table class="fut-standings-table">
-            <tbody>
-              ${standingsWcc
-                .slice(0, 6)
-                .map(([tm, ptsVal], idx) => `<tr class="${tm === "Your F1 Team" ? "is-player" : ""}"><td>P${idx + 1}</td><td>${esc(tm)}</td><td>${ptsVal} PTS</td></tr>`)
-                .join("")}
+            <tbody id="rw-standings-tbody">
+              ${
+                standingsMode === "wdc"
+                  ? (Object.entries(state.wdcPts || {})
+                      .sort((a, b) => b[1] - a[1])
+                      .map(([drv, ptsVal], idx) => `<tr class="${(d1Car && drv === d1Car.name) || (d2Car && drv === d2Car.name) ? "is-player" : ""}"><td>P${idx + 1}</td><td>${esc(drv)}</td><td>${ptsVal} PTS</td></tr>`)
+                      .join("") || `<tr><td colspan="3" style="text-align:center;color:var(--text-secondary);">No races completed yet</td></tr>`)
+                  : standingsWcc
+                      .map(([tm, ptsVal], idx) => `<tr class="${tm === "Your F1 Team" ? "is-player" : ""}"><td>P${idx + 1}</td><td>${esc(tm)}</td><td>${ptsVal} PTS</td></tr>`)
+                      .join("")
+              }
             </tbody>
           </table>
+          </div>
         </div>
       </div>
     `;
@@ -4317,9 +4717,20 @@
     drawRadarCanvas(performance.now());
     if (rw.phase === "racing") {
       rw.shellBuilt = true;
-      if (rw.activeRadio) renderRadioOverlay();
+      if (rw.pitWindow) renderPitStopOverlay();
+      else if (rw.activeRadio) renderRadioOverlay();
       if (!rwRafId) startRaceLoop();
+    } else if (rw.phase === "quali_live") {
+      if (!rwRafId) resumeQualiLoop();
     }
+
+    contentEl.querySelectorAll("[data-standings-tab]").forEach((b) =>
+      b.addEventListener("click", () => {
+        standingsMode = b.dataset.standingsTab;
+        if (rw.phase === "racing") rw.shellBuilt = false;
+        renderSeasonTab();
+      })
+    );
 
     const sqBtn = document.getElementById("rw-start-quali");
     if (sqBtn) sqBtn.addEventListener("click", startInteractiveQualifying);
@@ -4328,36 +4739,12 @@
     contentEl.querySelectorAll("[data-qstrat]").forEach((b) =>
       b.addEventListener("click", () => { rw.qualiStrat = b.dataset.qstrat; renderSeasonTab(); })
     );
-    const apexBtn = document.getElementById("rw-quali-apex");
-    if (apexBtn) {
-      apexBtn.addEventListener("click", () => {
-        if (!rw || !rw.quali || rw.quali.apexLocked) return;
-        const cur = rw.quali.cursor;
-        rw.quali.apexLocked = true;
-        const distFromCenter = Math.abs(cur - 50);
-        if (distFromCenter <= 14) {
-          rw.quali.apexBonus = 4.6;
-          rw.quali.apexLabel = "🟣 PERFECT APEX! (-0.45s)";
-          if (sfx) sfx.drsOpen();
-        } else if (distFromCenter <= 28) {
-          rw.quali.apexBonus = 2.1;
-          rw.quali.apexLabel = "🟢 CLEAN APEX (-0.20s)";
-          if (sfx) sfx.correct();
-        } else {
-          rw.quali.apexBonus = -1.2;
-          rw.quali.apexLabel = "🟡 WIDE OVER KERB (+0.12s)";
-          if (sfx) sfx.wrong();
-        }
-        apexBtn.disabled = true;
-        apexBtn.textContent = rw.quali.apexLabel;
-      });
-    }
 
     const sBtn = document.getElementById("rw-start-race");
     if (sBtn) sBtn.addEventListener("click", startLiveRace);
     const pBtn = document.getElementById("rw-pause");
     if (pBtn) pBtn.addEventListener("click", () => {
-      if (rw.activeRadio) return;
+      if (rw.activeRadio || rw.pitWindow) return;
       rw.paused = !rw.paused;
       pBtn.textContent = rw.paused ? "▶ Resume" : "⏸ Pause";
     });
@@ -4374,10 +4761,18 @@
     });
 
     contentEl.querySelectorAll("[data-st1]").forEach((b) =>
-      b.addEventListener("click", () => { rw.startTyreD1 = b.dataset.st1; renderSeasonTab(); })
+      b.addEventListener("click", () => {
+        rw.startTyreD1 = b.dataset.st1;
+        if (d1Car) { d1Car.tyre = rw.startTyreD1; d1Car.compoundsUsed = new Set([rw.startTyreD1]); }
+        renderSeasonTab();
+      })
     );
     contentEl.querySelectorAll("[data-st2]").forEach((b) =>
-      b.addEventListener("click", () => { rw.startTyreD2 = b.dataset.st2; renderSeasonTab(); })
+      b.addEventListener("click", () => {
+        rw.startTyreD2 = b.dataset.st2;
+        if (d2Car) { d2Car.tyre = rw.startTyreD2; d2Car.compoundsUsed = new Set([rw.startTyreD2]); }
+        renderSeasonTab();
+      })
     );
     contentEl.querySelectorAll("[data-pace]").forEach((b) =>
       b.addEventListener("click", () => {
@@ -4679,6 +5074,7 @@
   let vaultQuery = "";
   let vaultTier = "";
   let vaultFilter = "all"; // all | owned | locked
+  let vaultLimit = 48;
 
   function renderVaultTab() {
     const ownedSet = new Set(state.club);
@@ -4688,18 +5084,6 @@
       const have = allCards.filter((c) => c.tier === t && ownedSet.has(c.id)).length;
       return { t, total, have };
     });
-
-    const q = norm(vaultQuery);
-    const list = allCards
-      .filter((c) => {
-        if (vaultTier && c.tier !== vaultTier) return false;
-        if (vaultFilter === "owned" && !ownedSet.has(c.id)) return false;
-        if (vaultFilter === "locked" && ownedSet.has(c.id)) return false;
-        if (q && !c.s.includes(q)) return false;
-        return true;
-      })
-      .sort((a, b) => b.baseOvr - a.baseOvr)
-      .slice(0, 48);
 
     const sennaCard = cardById.get("senna") || allCards.find((c) => c.tier === "icon");
 
@@ -4718,11 +5102,11 @@
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
           <div class="vault-tier-pills">
             ${tierStats
-              .map(({ t, total, have }) => `<span class="vault-tier-chip">${t === "icon" ? "👑" : t === "hero" ? "🟣" : t === "rare" ? "🔵" : t === "silver" ? "⚪" : "🟤"} ${t.toUpperCase()}: <strong>${have}/${total}</strong></span>`)
+              .map(({ t, total, have }) => `<span class="vault-tier-chip" data-vault-chip="${t}" style="cursor:pointer;">${t === "icon" ? "👑" : t === "hero" ? "🟣" : t === "rare" ? "🔵" : t === "silver" ? "⚪" : "🟤"} ${t.toUpperCase()}: <strong>${have}/${total}</strong></span>`)
               .join("")}
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <input id="vault-search" type="text" value="${esc(vaultQuery)}" placeholder="Search vault..." style="padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.16);background:rgba(0,0,0,0.4);color:#fff;font-size:12px;" />
+            <input id="vault-search" type="text" value="${esc(vaultQuery)}" placeholder="Search name, code, team..." style="padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.16);background:rgba(0,0,0,0.4);color:#fff;font-size:12px;" />
             <select id="vault-filter" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.16);background:rgba(16,16,22,0.9);color:#fff;font-size:12px;">
               <option value="all" ${vaultFilter === "all" ? "selected" : ""}>All Cards</option>
               <option value="owned" ${vaultFilter === "owned" ? "selected" : ""}>Owned Only ✓</option>
@@ -4741,56 +5125,107 @@
       </div>
 
       <div class="fut-scroll-pane">
-        <div class="fut-cards-grid">
-          ${list
-            .map((c) => {
-              const isOwned = ownedSet.has(c.id);
-              const eff = isOwned ? getEffectiveCard(c.id) : c;
-              const isLegend = c.tier === "icon";
-              if (isOwned) {
-                return `<div style="position:relative;cursor:pointer;" data-inspect-vault="${c.id}" title="Click for Fullscreen ${isLegend ? "Legend WOW Showcase" : "Card Inspector"}">
-                  ${isLegend ? `<span class="vault-legend-badge">👑 LEGEND FX</span>` : ""}
-                  ${renderCardHtml(eff)}
-                </div>`;
-              }
-              return `<div style="position:relative;cursor:pointer;" data-locked-vault="${c.id}" title="${isLegend ? "Click to preview Legend Hall of Fame Dossier!" : "Find in Pack Café or Brand Central"}">
-                ${renderCardHtml(c).replace('class="fut-card ', 'class="fut-card vault-locked ')}
-                <div class="vault-lock-overlay">
-                  <span style="font-size:20px;">🔒</span>
-                  <span style="font-size:10.5px;font-weight:900;letter-spacing:0.08em;color:#fff;">UNOPENED</span>
-                  ${isLegend ? `<span style="font-size:9.5px;color:#ffe066;font-weight:800;">Click for Lore ✨</span>` : ""}
-                </div>
-              </div>`;
-            })
-            .join("")}
-        </div>
+        <div class="fut-cards-grid" id="vault-grid"></div>
+        <div class="fut-catalog-footer" id="vault-footer"></div>
       </div>
     `;
+
+    const gridEl = document.getElementById("vault-grid");
+    const footerEl = document.getElementById("vault-footer");
+
+    const renderVaultGrid = () => {
+      if (!gridEl) return;
+      const q = norm(vaultQuery);
+      const list = allCards
+        .filter((c) => {
+          if (vaultTier && c.tier !== vaultTier) return false;
+          if (vaultFilter === "owned" && !ownedSet.has(c.id)) return false;
+          if (vaultFilter === "locked" && ownedSet.has(c.id)) return false;
+          if (q && !c.searchKey.includes(q)) return false;
+          return true;
+        })
+        .sort((a, b) => b.baseOvr - a.baseOvr || b.w - a.w || a.n.localeCompare(b.n));
+
+      const shown = list.slice(0, vaultLimit);
+      if (!shown.length) {
+        gridEl.innerHTML = `<div class="fut-empty-state">No drivers match your filter.</div>`;
+      } else {
+        gridEl.innerHTML = shown
+          .map((c) => {
+            const isOwned = ownedSet.has(c.id);
+            const eff = isOwned ? getEffectiveCard(c.id) : c;
+            const isLegend = c.tier === "icon";
+            if (isOwned) {
+              return `<div style="position:relative;cursor:pointer;" data-inspect-vault="${c.id}" title="Click for Fullscreen ${isLegend ? "Legend WOW Showcase" : "Card Inspector"}">
+                ${isLegend ? `<span class="vault-legend-badge">👑 LEGEND FX</span>` : ""}
+                ${renderCardHtml(eff)}
+              </div>`;
+            }
+            return `<div style="position:relative;cursor:pointer;" data-locked-vault="${c.id}" title="${isLegend ? "Click to preview Legend Hall of Fame Dossier!" : "Find in Pack Café or Brand Central"}">
+              ${renderCardHtml(c).replace('class="fut-card ', 'class="fut-card vault-locked ')}
+              <div class="vault-lock-overlay">
+                <span style="font-size:20px;">🔒</span>
+                <span style="font-size:10.5px;font-weight:900;letter-spacing:0.08em;color:#fff;">UNOPENED</span>
+                ${isLegend ? `<span style="font-size:9.5px;color:#ffe066;font-weight:800;">Click for Lore ✨</span>` : ""}
+              </div>
+            </div>`;
+          })
+          .join("");
+      }
+
+      bindHoloTilt(gridEl);
+      gridEl.querySelectorAll("[data-inspect-vault]").forEach((el) => {
+        el.addEventListener("click", () => {
+          const card = getEffectiveCard(el.dataset.inspectVault);
+          if (card) openLegendShowcase(card);
+        });
+      });
+      gridEl.querySelectorAll("[data-locked-vault]").forEach((el) => {
+        el.addEventListener("click", () => {
+          const card = cardById.get(el.dataset.lockedVault);
+          if (card && card.tier === "icon") {
+            openLegendShowcase(card);
+          } else {
+            if (typeof window.openPaddockGame === "function") window.openPaddockGame("fut", { futTab: "packs" });
+            else window.switchFutTab("packs");
+          }
+        });
+      });
+
+      if (footerEl) {
+        const rem = list.length - shown.length;
+        footerEl.innerHTML = `
+          <span>Showing <strong>${shown.length}</strong> of <strong>${list.length}</strong> drivers (${allCards.length} total)</span>
+          ${rem > 0 ? `<div style="display:flex;gap:6px;">
+            <button type="button" class="ctrl-btn" id="vault-load-more">Load +48 (${rem} left)</button>
+            <button type="button" class="ctrl-btn" id="vault-show-all">Show All (${list.length})</button>
+          </div>` : ""}
+        `;
+        const moreBtn = document.getElementById("vault-load-more");
+        if (moreBtn) moreBtn.addEventListener("click", () => { vaultLimit += 48; renderVaultGrid(); });
+        const allBtn = document.getElementById("vault-show-all");
+        if (allBtn) allBtn.addEventListener("click", () => { vaultLimit = list.length; renderVaultGrid(); });
+      }
+    };
+
+    renderVaultGrid();
 
     const demoBtn = document.getElementById("vault-demo-legend");
     if (demoBtn && sennaCard) demoBtn.addEventListener("click", () => openLegendShowcase(sennaCard));
     const vs = document.getElementById("vault-search");
-    if (vs) vs.addEventListener("input", () => { vaultQuery = vs.value; renderVaultTab(); bindHoloTilt(contentEl); });
+    if (vs) vs.addEventListener("input", () => { vaultQuery = vs.value; vaultLimit = 48; renderVaultGrid(); });
     const vf = document.getElementById("vault-filter");
-    if (vf) vf.addEventListener("change", () => { vaultFilter = vf.value; renderVaultTab(); bindHoloTilt(contentEl); });
+    if (vf) vf.addEventListener("change", () => { vaultFilter = vf.value; vaultLimit = 48; renderVaultGrid(); });
     const vt = document.getElementById("vault-tier");
-    if (vt) vt.addEventListener("change", () => { vaultTier = vt.value; renderVaultTab(); bindHoloTilt(contentEl); });
+    if (vt) vt.addEventListener("change", () => { vaultTier = vt.value; vaultLimit = 48; renderVaultGrid(); });
 
-    contentEl.querySelectorAll("[data-inspect-vault]").forEach((el) => {
-      el.addEventListener("click", () => {
-        const card = getEffectiveCard(el.dataset.inspectVault);
-        if (card) openLegendShowcase(card);
-      });
-    });
-    contentEl.querySelectorAll("[data-locked-vault]").forEach((el) => {
-      el.addEventListener("click", () => {
-        const card = cardById.get(el.dataset.lockedVault);
-        if (card && card.tier === "icon") {
-          openLegendShowcase(card);
-        } else {
-          window.switchFutTab("packs");
-          if (typeof window.openPaddockGame === "function") window.openPaddockGame("fut", "packs");
-        }
+    contentEl.querySelectorAll("[data-vault-chip]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const t = chip.dataset.vaultChip;
+        vaultTier = vaultTier === t ? "" : t;
+        vaultLimit = 48;
+        if (vt) vt.value = vaultTier;
+        renderVaultGrid();
       });
     });
   }
@@ -4816,6 +5251,8 @@
     updatePills();
     if (activeTab !== "season") {
       stopRaceLoop();
+      stopMinigameLoop();
+      clearOverlayHost();
     }
     if (activeTab === "squad") renderSquadTab();
     else if (activeTab === "packs") renderPacksTab();
@@ -4834,6 +5271,29 @@
     activeTab = tabKey;
     render();
   };
+
+  const viewFutEl = document.getElementById("view-fut");
+  if (viewFutEl && typeof MutationObserver !== "undefined") {
+    let wasHidden = viewFutEl.classList.contains("hidden");
+    const obs = new MutationObserver(() => {
+      const isHidden = viewFutEl.classList.contains("hidden");
+      if (isHidden === wasHidden) return;
+      wasHidden = isHidden;
+      if (isHidden) {
+        stopRaceLoop();
+        stopMinigameLoop();
+        clearOverlayHost();
+      } else if (activeTab === "season" && rw) {
+        if (rw.phase === "racing") {
+          rw.shellBuilt = false;
+          renderSeasonTab();
+        } else if (rw.phase === "quali_live") {
+          resumeQualiLoop();
+        }
+      }
+    });
+    obs.observe(viewFutEl, { attributes: true, attributeFilter: ["class"] });
+  }
 
   profileBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
