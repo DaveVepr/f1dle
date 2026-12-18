@@ -195,6 +195,7 @@
       marketDeals: rollMarketDeals(),
       freePackAvailable: true,
       titlesWon: 0,
+      seasonHistory: [],
     };
   }
 
@@ -223,6 +224,7 @@
     loaded.wdcPts = loaded.wdcPts && typeof loaded.wdcPts === "object" ? loaded.wdcPts : {};
     if (!Array.isArray(loaded.calendar) || loaded.calendar.length < 20) loaded.calendar = buildCalendar20();
     if (!Array.isArray(loaded.marketDeals) || !loaded.marketDeals.length) loaded.marketDeals = rollMarketDeals();
+    if (!Array.isArray(loaded.seasonHistory)) loaded.seasonHistory = [];
     return loaded;
   }
 
@@ -290,7 +292,14 @@
   const ovrPill = document.getElementById("fut-ovr-pill");
   const chemPill = document.getElementById("fut-chem-pill");
   const seasonPill = document.getElementById("fut-season-pill");
-  const profileBtns = document.querySelectorAll("#fut-profile-selector .size-btn, #hub-profile-selector .size-btn");
+  const profileBtns = document.querySelectorAll("#settings-profile-selector [data-profile]");
+  const settingsBtn = document.getElementById("btn-settings");
+  const settingsModal = document.getElementById("fut-settings-modal");
+  const settingsCloseBtn = document.getElementById("fut-settings-close");
+  const settingsResetBtn = document.getElementById("settings-reset-btn");
+  const settingsResetConfirm = document.getElementById("settings-reset-confirm");
+  const settingsResetCancel = document.getElementById("settings-reset-cancel");
+  const settingsResetDesc = document.getElementById("settings-reset-desc");
   const packModal = document.getElementById("fut-pack-modal");
   const walkoutCard = document.getElementById("fut-walkout-card");
 
@@ -334,20 +343,26 @@
   }
 
   function updatePills() {
-    const coinsTxt = activeProfile === "dev" ? "⚡ ∞ (9,999,999)" : `🪙 ${state.coins.toLocaleString()}`;
-    const tpTxt = activeProfile === "dev" ? "🏋️ ∞ TP" : `🏋️ ${state.tp} TP`;
+    const coinsTxt = activeProfile === "dev" ? "∞ (GODMODE)" : `🪙 ${state.coins.toLocaleString()}`;
+    const tpTxt = activeProfile === "dev" ? "∞ TP" : `🏋️ ${state.tp} TP`;
     const ovrTxt = `Team OVR: ${computeTeamOvr()}`;
     const seasonTxt =
       state.raceIdx >= 20
-        ? `Season ${state.season} Complete!`
+        ? `Season ${state.season} Complete`
         : `Season ${state.season} • Race ${state.raceIdx + 1}/20`;
 
-    coinsPill.textContent = `${coinsTxt} Coins`;
-    tpPill.textContent = tpTxt;
-    ovrPill.textContent = ovrTxt;
-    chemPill.textContent = `Chem: ${computeChemistry().pct}%`;
-    seasonPill.textContent = seasonTxt;
+    if (coinsPill) coinsPill.textContent = `${coinsTxt} Coins`;
+    if (tpPill) tpPill.textContent = tpTxt;
+    if (ovrPill) ovrPill.textContent = ovrTxt;
+    if (chemPill) chemPill.textContent = `Chem: ${computeChemistry().pct}%`;
+    if (seasonPill) seasonPill.textContent = seasonTxt;
     profileBtns.forEach((b) => b.classList.toggle("active", b.dataset.profile === activeProfile));
+    if (settingsResetDesc) {
+      settingsResetDesc.textContent =
+        activeProfile === "dev"
+          ? "Reset your Godmode / Dev club, R&D levels, and season standings back to Race 1."
+          : "Reset your Normal Career club, coins, R&D levels, and season standings back to Race 1.";
+    }
 
     const topCoins = document.getElementById("top-coins-val");
     const topTp = document.getElementById("top-tp-val");
@@ -1453,8 +1468,7 @@
 
     contentEl.innerHTML = `
       ${freeBanner}
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-        ${activeProfile === "dev" ? `<button type="button" class="ctrl-btn danger" id="fut-reset-dev">🔄 Reset Godmode Club</button>` : `<span></span>`}
+      <div style="display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px;">
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="ctrl-btn" id="fut-preview-walkout" title="Preview a Fullscreen 99 GOAT + HERO Double Walkout">👑 Preview GOAT Fullscreen Walkout</button>
           <button type="button" class="ctrl-btn" id="fut-preview-hero" title="Preview a Fullscreen HERO Walkout">🟣 Preview HERO Walkout</button>
@@ -1497,14 +1511,6 @@
         const silver = allCards.filter((c) => c.tier === "silver")[0];
         const bronze = allCards.filter((c) => c.tier === "bronze")[0];
         openWalkoutTheater(PACKS[2], [hero, silver, bronze], 0, true);
-      });
-    }
-    const devResetBtn = document.getElementById("fut-reset-dev");
-    if (devResetBtn) {
-      devResetBtn.addEventListener("click", () => {
-        state = createDevState();
-        saveState();
-        render();
       });
     }
     contentEl.querySelectorAll("[data-buy-pack]").forEach((btn) => {
@@ -2343,7 +2349,7 @@
     W: { name: "Wet", pace: -1.85, wearPerLap: 4.6, wetPenalty: 0.0, color: "#3a86ff" },
   };
 
-  const STREET_CIRCUITS = new Set(["monaco", "baku", "singapore", "jeddah", "las_vegas", "miami", "montreal"]);
+  const STREET_CIRCUITS = new Set(["monaco", "baku", "marinabay", "jeddah", "vegas", "miami", "montreal", "albertpark"]);
   const BASE_LAP_SEC = 10.6; // Breathable Pit Wall pacing: ~10.6s/lap at 1x (~2 min GP), ~2.6s/lap at 4x
 
   let rw = null;
@@ -2352,7 +2358,7 @@
   let rwMinigameTimer = null;
   let rwLastFrameTs = 0;
   let rwLastHudTs = 0;
-  let standingsMode = "wcc"; // wcc | wdc
+  let seasonScreen = "hub"; // hub | weekend
 
   function stopRaceLoop() {
     if (rwRafId) {
@@ -4049,19 +4055,31 @@
     const futVisible = viewFut && !viewFut.classList.contains("hidden");
     const inInput = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
 
-    if (e.code === "Escape" && futVisible && !packModal.classList.contains("hidden")) {
-      const dismissBtn =
-        document.getElementById("sign-cancel") ||
-        document.getElementById("sell-cancel") ||
-        document.getElementById("leg-close") ||
-        document.getElementById("wk-close") ||
-        document.getElementById("sign-done") ||
-        document.getElementById("sell-done");
-      if (dismissBtn) {
+    if (e.code === "Escape") {
+      if (settingsModal && !settingsModal.classList.contains("hidden")) {
         e.preventDefault();
-        dismissBtn.click();
+        closeSettingsModal();
+        return;
       }
-      return;
+      if (document.getElementById("f1-cal-backdrop")) {
+        e.preventDefault();
+        clearOverlayHost();
+        return;
+      }
+      if (futVisible && !packModal.classList.contains("hidden")) {
+        const dismissBtn =
+          document.getElementById("sign-cancel") ||
+          document.getElementById("sell-cancel") ||
+          document.getElementById("leg-close") ||
+          document.getElementById("wk-close") ||
+          document.getElementById("sign-done") ||
+          document.getElementById("sell-done");
+        if (dismissBtn) {
+          e.preventDefault();
+          dismissBtn.click();
+        }
+        return;
+      }
     }
 
     if (!futVisible || inInput || activeTab !== "season" || !rw) return;
@@ -4145,6 +4163,16 @@
 
     state.coins += coinsWon;
     state.tp += tpWon;
+    const finishedRoundIdx = state.raceIdx;
+    const winnerCar = rw.cars.find((c) => !c.dnf);
+    if (!Array.isArray(state.seasonHistory)) state.seasonHistory = [];
+    state.seasonHistory[finishedRoundIdx] = {
+      circuitId: rw.circuit.id,
+      winner: winnerCar ? winnerCar.name : "—",
+      winnerColor: winnerCar ? winnerCar.color : "#e10600",
+      d1Rank,
+      d2Rank,
+    };
     state.raceIdx += 1;
     state.marketDeals = rollMarketDeals();
     if (state.raceIdx % 5 === 0) state.freePackAvailable = true;
@@ -4156,12 +4184,12 @@
       if (rank === 1) {
         state.titlesWon += 1;
         state.coins += 5000;
-        endSeasonMsg = "🏆 CONSTRUCTORS' WORLD CHAMPIONS! +5,000 Coins!";
+        endSeasonMsg = "CONSTRUCTORS' WORLD CHAMPIONS — +5,000 Coins";
         addPoints(150, "FUT 20-Race Champion!");
       } else {
         const bonus = Math.max(900, 3200 - rank * 240);
         state.coins += bonus;
-        endSeasonMsg = `Season ${state.season} finished P${rank}! +${bonus.toLocaleString()} Coins!`;
+        endSeasonMsg = `Season ${state.season} Finished P${rank} — +${bonus.toLocaleString()} Coins`;
       }
     }
 
@@ -4179,10 +4207,299 @@
     state.calendar = buildCalendar20();
     state.wccPts = { "Your F1 Team": 0, ...Object.fromEntries(AI_RIVALS.map((r) => [r.team, 0])) };
     state.wdcPts = {};
+    state.seasonHistory = [];
     state.freePackAvailable = true;
+    seasonScreen = "hub";
     saveState();
     initRaceWeekend();
     render();
+  }
+
+  function getTeamColorForStandings(teamName) {
+    if (teamName === "Your F1 Team") return "#e10600";
+    const found = AI_RIVALS.find((r) => r.team === teamName);
+    return found ? found.color : "#8f93a3";
+  }
+
+  function getWdcStandings() {
+    const map = new Map();
+    const c1 = getEffectiveCard(state.d1);
+    const c2 = getEffectiveCard(state.d2);
+    if (c1) map.set(c1.n, { name: c1.n, team: "Your F1 Team", color: "#38d9c0", pts: state.wdcPts[c1.n] || 0, isPlayer: true });
+    if (c2) map.set(c2.n, { name: c2.n, team: "Your F1 Team", color: "#f5d061", pts: state.wdcPts[c2.n] || 0, isPlayer: true });
+    AI_RIVALS.forEach((ai) => {
+      ai.drivers.forEach((dn) => {
+        if (!map.has(dn)) {
+          map.set(dn, { name: dn, team: ai.team, color: ai.color, pts: state.wdcPts[dn] || 0, isPlayer: false });
+        }
+      });
+    });
+    Object.entries(state.wdcPts || {}).forEach(([dn, pts]) => {
+      if (!map.has(dn)) {
+        map.set(dn, { name: dn, team: "Your F1 Team", color: "#e10600", pts, isPlayer: true });
+      }
+    });
+    return [...map.values()].sort((a, b) => b.pts - a.pts || (b.isPlayer ? 1 : 0) - (a.isPlayer ? 1 : 0) || a.name.localeCompare(b.name));
+  }
+
+  function openSeasonCalendarModal() {
+    const host = document.getElementById("rw-radio-host");
+    if (!host) return;
+    const cal = state.calendar || [];
+    const hist = state.seasonHistory || [];
+    host.innerHTML = `
+      <div class="rw-radio-overlay" id="f1-cal-backdrop">
+        <div class="f1-calendar-modal-card">
+          <div class="f1-settings-head">
+            <div>
+              <div class="f1-kicker">SEASON ${state.season} SCHEDULE</div>
+              <h2 class="modal-title" style="margin:0;">World Championship Calendar (20 Rounds)</h2>
+            </div>
+            <button type="button" class="modal-close" id="f1-cal-close" aria-label="Close">✕</button>
+          </div>
+          <div class="f1-calendar-list">
+            ${cal
+              .map((cid, idx) => {
+                const circ = circuits.find((x) => x.id === cid) || circuits[0];
+                const isDone = idx < state.raceIdx;
+                const isNext = idx === state.raceIdx;
+                const h = hist[idx];
+                const laps = circ && circ.len >= 5.2 ? 16 : 12;
+                const statusHtml = isDone
+                  ? `<span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:700;color:#2ecc71;text-align:right;">DONE${h && h.winner ? `<br><span style="color:#b7bac7;font-size:10px;">P1: ${esc(h.winner)}</span>` : ""}</span>`
+                  : isNext
+                  ? `<span style="font-size:10px;font-weight:900;letter-spacing:0.1em;background:#e10600;color:#fff;padding:2px 7px;border-radius:2px;">NEXT GP</span>`
+                  : `<span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#838796;">${laps} LAPS</span>`;
+                return `
+                  <div class="f1-cal-item ${isDone ? "is-done" : ""} ${isNext ? "is-next" : ""}">
+                    <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                      <span class="f1-pos-box" style="${isNext ? "background:#e10600;color:#fff;" : ""}">${idx + 1}</span>
+                      <div style="min-width:0;">
+                        <div style="font-size:13px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${circ ? `${circ.flag} ${esc(circ.short)}` : esc(cid)}</div>
+                        <div style="font-size:11px;color:#9397a6;">${circ ? `${esc(circ.country)} • ${circ.len} km` : ""}</div>
+                      </div>
+                    </div>
+                    ${statusHtml}
+                  </div>
+                `;
+              })
+              .join("")}
+          </div>
+        </div>
+      </div>
+    `;
+    const closeCal = () => clearOverlayHost();
+    const closeBtn = document.getElementById("f1-cal-close");
+    if (closeBtn) closeBtn.addEventListener("click", closeCal);
+    const backdrop = document.getElementById("f1-cal-backdrop");
+    if (backdrop) {
+      backdrop.addEventListener("click", (e) => {
+        if (e.target === backdrop) closeCal();
+      });
+    }
+  }
+
+  function renderSeasonHub() {
+    const standingsWcc = Object.entries(state.wccPts || {}).sort((a, b) => b[1] - a[1]);
+    const standingsWdc = getWdcStandings();
+    const c1 = getEffectiveCard(state.d1);
+    const c2 = getEffectiveCard(state.d2);
+    const isSeasonOver = state.raceIdx >= 20;
+
+    let heroHtml = "";
+    if (isSeasonOver) {
+      const playerWccRank = standingsWcc.findIndex(([tm]) => tm === "Your F1 Team") + 1;
+      heroHtml = `
+        <div class="f1-hero-card">
+          <div class="f1-hero-top">
+            <span class="f1-round-tag">SEASON ${state.season} COMPLETE</span>
+            <span class="f1-meta-tag">20 / 20 ROUNDS COMPLETED</span>
+          </div>
+          <div class="f1-hero-title-row">
+            <div>
+              <h2 class="f1-gp-name">Championship Finale</h2>
+              <div class="f1-gp-sub">Your F1 Team finished P${playerWccRank} in the Constructors' Championship with ${state.wccPts["Your F1 Team"] || 0} PTS.</div>
+            </div>
+          </div>
+          <div class="f1-briefing-col">
+            <div class="f1-brief-stat accent-red">
+              <span class="f1-brief-k">Constructors' Finish</span>
+              <span class="f1-brief-v">P${playerWccRank} (${state.wccPts["Your F1 Team"] || 0} PTS)</span>
+            </div>
+            <div class="f1-brief-stat">
+              <span class="f1-brief-k">Career Titles Won</span>
+              <span class="f1-brief-v">${state.titlesWon}</span>
+            </div>
+          </div>
+          <div class="f1-hero-actions">
+            <button type="button" class="f1-btn-start" id="rw-new-season">Start Season ${state.season + 1} (20 Races)</button>
+            <button type="button" class="f1-btn-secondary" id="rw-open-calendar">Season Calendar (20)</button>
+          </div>
+        </div>
+      `;
+    } else {
+      if (!rw) initRaceWeekend();
+      const c = rw.circuit;
+      const forecastBarsHtml = rw.weather.forecastCurve
+        .slice(1, rw.totalLaps + 1)
+        .map((val, idx) => {
+          const hPct = Math.max(14, val);
+          const col = val >= 60 ? "#3a86ff" : val >= 25 ? "#38d9c0" : "rgba(255,255,255,0.25)";
+          return `<div class="rw-fc-bar" style="height:${hPct}%;background:${col};width:7px;" title="Lap ${idx + 1}: ~${val}% rain"></div>`;
+        })
+        .join("");
+
+      heroHtml = `
+        <div class="f1-hero-card">
+          <div class="f1-hero-top">
+            <span class="f1-round-tag">SEASON ${state.season} • ROUND ${state.raceIdx + 1} / 20</span>
+            <div class="f1-meta-pills">
+              <span class="f1-meta-tag">${rw.isStreet ? "Street Circuit" : "Permanent Circuit"}</span>
+              <span class="f1-meta-tag">${rw.totalLaps} Laps</span>
+              <span class="f1-meta-tag">Min ${rw.mandatoryStops} Pit${rw.mandatoryStops > 1 ? "s" : ""}</span>
+            </div>
+          </div>
+
+          <div class="f1-hero-title-row">
+            <div>
+              <h2 class="f1-gp-name">${c.flag} ${esc(c.short)}</h2>
+              <div class="f1-gp-sub">${esc(c.name || c.short)} • ${esc(c.country)} • ${c.len} km</div>
+            </div>
+            <div style="text-align:right;">
+              <div class="f1-brief-k">Team OVR</div>
+              <div style="font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:800;color:#fff;">${computeTeamOvr()}</div>
+            </div>
+          </div>
+
+          <div class="f1-hero-mid">
+            <div class="f1-track-preview-box">
+              <svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+                <path d="${esc(c.svgPath)}" fill="none" stroke="rgba(225,6,0,0.32)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="${esc(c.svgPath)}" fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span class="f1-track-preview-label">${c.len} KM • ${rw.totalLaps} LAPS</span>
+            </div>
+
+            <div class="f1-briefing-col">
+              <div class="f1-brief-stat accent-red">
+                <span class="f1-brief-k">Weather Forecast</span>
+                <span class="f1-brief-v">${esc(rw.weather.label)}</span>
+              </div>
+              <div class="f1-brief-stat" style="padding:5px 10px;">
+                <span class="f1-brief-k">Rain Radar</span>
+                <div class="rw-forecast-strip" style="height:22px;padding:2px 5px;">${forecastBarsHtml}</div>
+              </div>
+              <div class="f1-brief-stat accent-d1">
+                <span class="f1-brief-k">Driver 1</span>
+                <span class="f1-brief-v">${c1 ? `${esc(c1.n)} (${c1.ovr})` : "—"}</span>
+              </div>
+              <div class="f1-brief-stat accent-d2">
+                <span class="f1-brief-k">Driver 2</span>
+                <span class="f1-brief-v">${c2 ? `${esc(c2.n)} (${c2.ovr})` : "—"}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="f1-hero-actions">
+            <button type="button" class="f1-btn-start" id="rw-enter-weekend">Start Grand Prix</button>
+            <button type="button" class="f1-btn-secondary" id="rw-open-calendar">Season Calendar (20)</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // 5-round compact schedule window centered around current raceIdx
+    const cal = state.calendar || [];
+    const startIdx = Math.max(0, Math.min(Math.max(0, cal.length - 5), state.raceIdx - 1));
+    const windowRounds = cal.slice(startIdx, startIdx + 5).map((cid, offset) => {
+      const rIdx = startIdx + offset;
+      const circ = circuits.find((x) => x.id === cid) || circuits[0];
+      const isDone = rIdx < state.raceIdx;
+      const isNext = rIdx === state.raceIdx;
+      return `
+        <div class="f1-cal-pill ${isDone ? "is-done" : ""} ${isNext ? "is-next" : ""}" data-open-cal="1">
+          <div class="f1-cal-r"><span>R${rIdx + 1}</span><span>${isDone ? "DONE" : isNext ? "NEXT" : "UP"}</span></div>
+          <div class="f1-cal-n">${circ ? `${circ.flag} ${esc(circ.short)}` : esc(cid)}</div>
+        </div>
+      `;
+    });
+
+    contentEl.innerHTML = `
+      <div class="f1-hub-grid">
+        <div class="f1-hub-left">
+          ${heroHtml}
+          <div class="f1-cal-strip">
+            <div class="f1-cal-strip-head">
+              <span>Season ${state.season} Calendar</span>
+              <button type="button" class="rw-mini-btn" id="rw-cal-expand" style="padding:2px 8px;font-size:10px;">View All 20 Rounds</button>
+            </div>
+            <div class="f1-cal-pills">${windowRounds.join("")}</div>
+          </div>
+        </div>
+
+        <div class="f1-hub-right">
+          <div class="f1-standings-panel">
+            <div class="f1-panel-head">
+              <span class="f1-panel-title">Drivers' Championship</span>
+              <span class="f1-panel-sub">WDC</span>
+            </div>
+            <div class="f1-standings-scroll">
+              ${standingsWdc
+                .map(
+                  (row, i) => `
+                <div class="f1-st-row ${row.isPlayer ? "is-player" : ""}">
+                  <span class="f1-pos-box">${i + 1}</span>
+                  <span class="f1-team-stripe" style="background:${row.color};"></span>
+                  <span class="f1-st-name" title="${esc(row.name)} (${esc(row.team)})">${esc(row.name)}</span>
+                  <span class="f1-st-pts">${row.pts}</span>
+                </div>
+              `
+                )
+                .join("")}
+            </div>
+          </div>
+
+          <div class="f1-standings-panel">
+            <div class="f1-panel-head">
+              <span class="f1-panel-title">Constructors' Championship</span>
+              <span class="f1-panel-sub">WCC</span>
+            </div>
+            <div class="f1-standings-scroll">
+              ${standingsWcc
+                .map(
+                  ([tm, ptsVal], i) => `
+                <div class="f1-st-row ${tm === "Your F1 Team" ? "is-player" : ""}">
+                  <span class="f1-pos-box">${i + 1}</span>
+                  <span class="f1-team-stripe" style="background:${getTeamColorForStandings(tm)};"></span>
+                  <span class="f1-st-name">${esc(tm)}</span>
+                  <span class="f1-st-pts">${ptsVal}</span>
+                </div>
+              `
+                )
+                .join("")}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const enterBtn = document.getElementById("rw-enter-weekend");
+    if (enterBtn) {
+      enterBtn.addEventListener("click", () => {
+        seasonScreen = "weekend";
+        renderSeasonTab();
+      });
+    }
+    const newSeasonBtn = document.getElementById("rw-new-season");
+    if (newSeasonBtn) newSeasonBtn.addEventListener("click", startNextSeason20);
+    const calBtn = document.getElementById("rw-open-calendar");
+    if (calBtn) calBtn.addEventListener("click", openSeasonCalendarModal);
+    const calExp = document.getElementById("rw-cal-expand");
+    if (calExp) calExp.addEventListener("click", openSeasonCalendarModal);
+    contentEl.querySelectorAll("[data-open-cal]").forEach((el) => {
+      el.addEventListener("click", openSeasonCalendarModal);
+    });
+    syncFutBackdrop();
   }
 
   function syncPitWallButtons() {
@@ -4195,7 +4512,7 @@
       if (ersBtn) {
         const isOn = car.ersMode === "overtake";
         ersBtn.classList.toggle("active-ers", isOn);
-        ersBtn.textContent = isOn ? "⚡ ERS BOOST: ON" : "⚡ ERS BOOST: OFF";
+        ersBtn.textContent = isOn ? "ERS ON" : "ERS OFF";
       }
       contentEl.querySelectorAll(`[data-box^="${k}:"]`).forEach((b) => b.classList.toggle("active-pit", b.dataset.box === `${k}:${car.pitQueue}`));
     });
@@ -4204,40 +4521,91 @@
     });
   }
 
+  function buildTimingTowerRow(car, idx, sorted, leader, phase) {
+    const pos = idx + 1;
+    const isFl = rw.fastestLap.key === car.key && !car.dnf;
+    const diff = phase === "racing" || phase === "finished" ? car.gridPos - pos : 0;
+    const deltaHtml = car.dnf
+      ? `<span class="f1-tw-delta" style="color:#6d7080;">—</span>`
+      : diff > 0
+      ? `<span class="f1-tw-delta rw-delta-up">▲${diff}</span>`
+      : diff < 0
+      ? `<span class="f1-tw-delta rw-delta-dn">▼${Math.abs(diff)}</span>`
+      : `<span class="f1-tw-delta" style="color:#5c6070;">·</span>`;
+
+    let gapTxt = "";
+    if (car.dnf) {
+      gapTxt = `<span class="f1-tw-out-tag">OUT</span>`;
+    } else if (car.inPitTimer > 0 && phase === "racing") {
+      gapTxt = `<span class="f1-tw-pit-tag">PIT</span>`;
+    } else if (idx === 0) {
+      gapTxt = `<span style="color:#9da1b0;font-size:10px;">${phase === "grid_ready" ? "POLE" : phase === "racing" ? "Interval" : "P1"}</span>`;
+    } else if (phase === "grid_ready" && typeof car.qualiGap === "number") {
+      gapTxt = `+${car.qualiGap.toFixed(3)}`;
+    } else if (phase === "racing" || phase === "finished") {
+      const prevCar = sorted[idx - 1];
+      const intSec = prevCar && !prevCar.dnf ? Math.max(0.05, (prevCar.laps - car.laps) * 76) : Math.max(0, (leader.laps - car.laps) * 76);
+      gapTxt = `+${intSec.toFixed(3)}`;
+    } else {
+      gapTxt = "—";
+    }
+
+    const posCell = car.dnf
+      ? `<span class="f1-pos-box" style="background:transparent;color:#6d7080;">—</span>`
+      : `<span class="f1-pos-box">${pos}</span>`;
+
+    return `<div class="f1-tw-row ${car.isPlayer ? "player-car" : ""} ${car.key === "D2" ? "is-d2" : ""} ${car.dnf ? "car-dnf" : ""} ${isFl ? "is-fl" : ""}" title="${esc(car.name)} (${esc(car.team)})">
+      ${posCell}
+      <span class="f1-team-stripe" style="background:${car.color};"></span>
+      <span class="f1-tw-code">${esc(car.short)}</span>
+      ${deltaHtml}
+      <span class="f1-tw-tyre-cell">
+        <span class="f1-tyre-ring tyre-${car.tyre}">${car.tyre}</span>
+        <span class="f1-tw-wear">${car.dnf ? "" : Math.round(100 - car.wear) + "%"}</span>
+      </span>
+      <span class="f1-tw-gap">${gapTxt}</span>
+    </div>`;
+  }
+
   function updateRaceLiveDOM() {
     if (!rw || rw.phase !== "racing") return;
+    if (seasonScreen !== "weekend") return;
     if (!rw.shellBuilt) {
       renderSeasonTab();
       return;
     }
 
     const wetPct = Math.round(rw.wetness);
-    const weatherIcon = wetPct >= 62 ? "🌧️ Heavy Rain" : wetPct >= 26 ? "🌦️ Wet / Rain" : wetPct >= 14 ? "⛅ Damp" : "☀️ Dry";
+    const weatherTxt = wetPct >= 62 ? "HEAVY RAIN" : wetPct >= 26 ? "WET" : wetPct >= 14 ? "DAMP" : "DRY";
 
     const lapEl = document.getElementById("rw-lap-text");
-    if (lapEl) lapEl.textContent = `LAP ${rw.leaderLap} / ${rw.totalLaps}`;
+    if (lapEl) lapEl.textContent = `${rw.leaderLap} / ${rw.totalLaps}`;
     const wEl = document.getElementById("rw-live-weather");
-    if (wEl) wEl.textContent = `${weatherIcon} (${wetPct}%)`;
+    if (wEl) wEl.textContent = `${weatherTxt} ${wetPct}%`;
 
-    // Flag status banner
     const flagEl = document.getElementById("rw-flag-banner");
     if (flagEl) {
       const flagMap = {
-        GREEN: { cls: "flag-green", txt: "🟢 GREEN FLAG — TRACK CLEAR" },
-        YELLOW: { cls: "flag-yellow", txt: `🟡 YELLOW FLAG — SECTOR ${rw.flagSector} INCIDENT` },
-        VSC: { cls: "flag-vsc", txt: `⚠️ VIRTUAL SAFETY CAR — CHEAP PIT WINDOW (-40% LOSS)` },
-        SC: { cls: "flag-sc", txt: `🚗 SAFETY CAR DEPLOYED — PACK BUNCHING (-55% PIT LOSS)` },
-        RED: { cls: "flag-red", txt: `🚩 RED FLAG — SESSION SUSPENDED` },
+        GREEN: { cls: "flag-green", txt: "GREEN FLAG" },
+        YELLOW: { cls: "flag-yellow", txt: `YELLOW S${rw.flagSector}` },
+        VSC: { cls: "flag-vsc", txt: "VSC DEPLOYED" },
+        SC: { cls: "flag-sc", txt: "SAFETY CAR" },
+        RED: { cls: "flag-red", txt: "RED FLAG" },
       };
       const fm = flagMap[rw.flag] || flagMap.GREEN;
-      flagEl.className = `rw-flag-banner ${fm.cls}`;
-      const fTxt = document.getElementById("rw-flag-text");
-      if (fTxt) fTxt.textContent = fm.txt;
-      const flInfo = document.getElementById("rw-fl-info");
-      if (flInfo) flInfo.textContent = rw.fastestLap.driver ? `🟣 FL: ${rw.fastestLap.driver}` : "Track Clear";
+      flagEl.className = `f1-flag-pill ${fm.cls}`;
+      flagEl.textContent = fm.txt;
+    }
+    const flInfo = document.getElementById("rw-fl-info");
+    if (flInfo) {
+      if (rw.fastestLap.driver) {
+        flInfo.textContent = `FL ${rw.fastestLap.driver}`;
+        flInfo.style.display = "inline-block";
+      } else {
+        flInfo.style.display = "none";
+      }
     }
 
-    // Highlight current lap in forecast strip
     document.querySelectorAll(".rw-fc-bar").forEach((b) => {
       b.classList.toggle("now", Number(b.dataset.fclap) === rw.leaderLap);
     });
@@ -4253,40 +4621,38 @@
       d1Car.pitQueue && d2Car.pitQueue &&
       (d1Car.pitLap || rw.leaderLap) === (d2Car.pitLap || rw.leaderLap);
 
-    // Update D1 & D2 Pit Wall cards in-place (zero button recreation!)
     [d1Car, d2Car].forEach((car) => {
       if (!car) return;
       const boxEl = document.getElementById(`rw-drv-box-${car.key}`);
       if (boxEl) boxEl.classList.toggle("is-dnf", Boolean(car.dnf));
 
       const idx = sorted.indexOf(car);
-      const rank = car.dnf ? "DNF" : `P${idx + 1}`;
+      const rank = car.dnf ? "OUT" : `P${idx + 1}`;
       const posEl = document.getElementById(`rw-pos-${car.key}`);
       if (posEl) posEl.textContent = rank;
 
-      // Live Gap Ahead / Behind & Remaining Tyre Life
       const gapEl = document.getElementById(`rw-gaps-${car.key}`);
       if (gapEl) {
         if (car.dnf) {
-          gapEl.textContent = "Car Retired";
+          gapEl.textContent = `RETIRED — ${car.dnf}`;
         } else {
           const aheadCar = idx > 0 && !sorted[idx - 1].dnf ? sorted[idx - 1] : null;
           const behindCar = idx < sorted.length - 1 && !sorted[idx + 1].dnf ? sorted[idx + 1] : null;
-          const aTxt = aheadCar ? `Ahead: -${Math.max(0.1, (aheadCar.laps - car.laps) * 76).toFixed(1)}s ${aheadCar.short}` : "🏆 LEADING";
-          const bTxt = behindCar ? `Behind: +${Math.max(0.1, (car.laps - behindCar.laps) * 76).toFixed(1)}s ${behindCar.short}` : "Last on track";
+          const aTxt = aheadCar ? `AHEAD -${Math.max(0.1, (aheadCar.laps - car.laps) * 76).toFixed(1)}s ${aheadCar.short}` : "LEADING";
+          const bTxt = behindCar ? `BEHIND +${Math.max(0.1, (car.laps - behindCar.laps) * 76).toFixed(1)}s ${behindCar.short}` : "LAST";
           const wearPerLapEst = Math.max(3, (TYRES[car.tyre]?.wearPerLap || 7) * (car.pace === "push" ? 1.4 : car.pace === "save" ? 0.65 : 1));
           const lapsLeft = Math.max(0, Math.floor((82 - car.wear) / wearPerLapEst));
-          gapEl.innerHTML = `<span>${esc(aTxt)} • ${esc(bTxt)}</span><span style="color:${lapsLeft <= 2 ? "#ff6b6b" : "#7ee3d7"};">~${lapsLeft}L tyre life</span>`;
+          gapEl.innerHTML = `<span>${esc(aTxt)} | ${esc(bTxt)}</span><span style="color:${lapsLeft <= 2 ? "#ff6b6b" : "#9da1b0"};">~${lapsLeft}L LIFE</span>`;
         }
       }
 
       const grip = Math.max(0, Math.round(100 - car.wear));
       const gripEl = document.getElementById(`rw-grip-${car.key}`);
-      if (gripEl) gripEl.innerHTML = `<span class="tyre-pill tyre-${car.tyre}">${car.tyre}</span> ${grip}%`;
+      if (gripEl) gripEl.innerHTML = `<span class="f1-tyre-ring tyre-${car.tyre}" style="width:15px;height:15px;font-size:8.5px;">${car.tyre}</span> ${grip}%`;
       const barEl = document.getElementById(`rw-bar-${car.key}`);
       if (barEl) {
         barEl.style.width = `${grip}%`;
-        barEl.style.background = car.wear > 72 ? "#ff4d4d" : car.wear > 48 ? "#f5d061" : "#38d996";
+        barEl.style.background = car.wear > 72 ? "#e10600" : car.wear > 48 ? "#f5d061" : "#00b853";
       }
 
       const ersPct = Math.round(car.ers);
@@ -4298,19 +4664,19 @@
       const stopEl = document.getElementById(`rw-stops-${car.key}`);
       if (stopEl) {
         if (car.dnf) {
-          stopEl.textContent = `💥 OUT: ${car.dnf}`;
-          stopEl.style.color = "#ff6b6b";
+          stopEl.textContent = `OUT: ${car.dnf}`;
+          stopEl.style.color = "#ff5c5c";
         } else {
           const dryCount = [...car.compoundsUsed].filter((t) => t === "S" || t === "M" || t === "H").length;
           const stopsOk = car.stops >= rw.mandatoryStops;
           const compOk = rw.hadWetTrack || dryCount >= 2;
           const ok = stopsOk && compOk;
           stopEl.textContent = ok
-            ? `✓ ${car.stops}/${rw.mandatoryStops} Stops`
+            ? `OK ${car.stops}/${rw.mandatoryStops} STOPS`
             : !stopsOk
-            ? `⚠ ${car.stops}/${rw.mandatoryStops} Pit Req`
-            : `⚠ Need 2nd Compound`;
-          stopEl.style.color = ok ? "#38d996" : "#ffd43b";
+            ? `REQ ${car.stops}/${rw.mandatoryStops} PIT`
+            : `NEED 2ND COMPOUND`;
+          stopEl.style.color = ok ? "#2ecc71" : "#ffd43b";
         }
       }
 
@@ -4320,8 +4686,8 @@
       if (lapValEl) {
         const effLap = car.pitLap || rw.leaderLap;
         lapValEl.textContent = car.pitQueue
-          ? (effLap <= rw.leaderLap ? `NOW (L${rw.leaderLap})` : `End L${effLap}`)
-          : `Lap ${effLap}`;
+          ? (effLap <= rw.leaderLap ? `NOW L${rw.leaderLap}` : `END L${effLap}`)
+          : `L${effLap}`;
       }
 
       const rejoinEl = document.getElementById(`rw-rejoin-${car.key}`);
@@ -4329,9 +4695,9 @@
         if (car.dnf) rejoinEl.textContent = "RETIRED";
         else if (car.pitQueue) {
           const effLap = car.pitLap || rw.leaderLap;
-          rejoinEl.textContent = `Scheduled L${effLap} → ${TYRES[car.pitQueue].name} (Est. ${estimateRejoinPos(car)})`;
+          rejoinEl.textContent = `BOX L${effLap} -> ${TYRES[car.pitQueue].name} (EST ${estimateRejoinPos(car)})`;
         } else {
-          rejoinEl.textContent = `Est. rejoin: ${estimateRejoinPos(car)}${car.damage !== "none" ? " • ⚠ DMG" : ""}`;
+          rejoinEl.textContent = `EST REJOIN ${estimateRejoinPos(car)}${car.damage !== "none" ? " • WING DMG" : ""}`;
         }
       }
 
@@ -4339,14 +4705,12 @@
       if (dblEl) dblEl.style.display = doubleStack ? "inline-flex" : "none";
     });
 
-    // Pulse Swap button when D1 & D2 are close enough on track (<2.8s)
     const swapBtn = document.querySelector('[data-team-order="swap"]');
     if (swapBtn && d1Car && d2Car && !d1Car.dnf && !d2Car.dnf) {
       const closeEnough = Math.abs(d1Car.laps - d2Car.laps) < 0.095;
       swapBtn.classList.toggle("rw-swap-ready", closeEnough);
     }
 
-    // Live Broadcast Toast inside radar
     const toastEl = document.getElementById("rw-broadcast-toast");
     if (toastEl) {
       if (rw.toast && rw.toast.ttl > 0) {
@@ -4358,45 +4722,9 @@
     }
     syncPitWallButtons();
 
-    // Full 20-Car F1 TV Broadcast Timing Tower
     const towerEl = document.getElementById("rw-timing-tower");
     if (towerEl) {
-      towerEl.innerHTML = sorted
-        .map((car, i) => {
-          const pos = i + 1;
-          const diff = car.gridPos - pos;
-          const deltaHtml = car.dnf
-            ? `<span class="rw-delta-dn">—</span>`
-            : diff > 0
-            ? `<span class="rw-delta-up">▲${diff}</span>`
-            : diff < 0
-            ? `<span class="rw-delta-dn">▼${Math.abs(diff)}</span>`
-            : `<span class="rw-delta-eq">•</span>`;
-          const gapSec = leader && !car.dnf ? Math.max(0, (leader.laps - car.laps) * 76) : 0;
-          const gapTxt = car.dnf
-            ? `<span class="rw-status-tag dnf">DNF</span>`
-            : i === 0
-            ? `<strong style="color:#ffe066;">LEAD</strong>`
-            : `+${gapSec.toFixed(1)}s`;
-          const extraTag =
-            car.inPitTimer > 0 && !car.dnf
-              ? `<span class="rw-status-tag pit">PIT</span>`
-              : rw.fastestLap.key === car.key && !car.dnf
-              ? `<span class="rw-status-tag fl">FL</span>`
-              : "";
-          return `<div class="rw-timing-row ${car.isPlayer ? "player-car" : ""} ${car.dnf ? "car-dnf" : ""}">
-            <span class="rw-pos-num">${pos}</span>
-            <span>${deltaHtml}</span>
-            <span class="rw-team-bar" style="background:${car.color};"></span>
-            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(car.name)} ${extraTag}</span>
-            <span style="display:flex;align-items:center;gap:5px;white-space:nowrap;">
-              <span class="tyre-pill tyre-${car.tyre}">${car.tyre}</span>
-              <span style="font-size:10.5px;color:#b8b6c0;min-width:26px;text-align:right;">${car.dnf ? "" : Math.round(100 - car.wear) + "%"}</span>
-              <span style="min-width:44px;text-align:right;">${gapTxt}</span>
-            </span>
-          </div>`;
-        })
-        .join("");
+      towerEl.innerHTML = sorted.map((car, i) => buildTimingTowerRow(car, i, sorted, leader, "racing")).join("");
     }
 
     const logEl = document.getElementById("rw-log-feed");
@@ -4409,69 +4737,69 @@
   }
 
   function renderSeasonTab() {
+    if (rw && (rw.phase === "quali_live" || rw.phase === "grid_ready" || rw.phase === "racing" || rw.phase === "finished")) {
+      seasonScreen = "weekend";
+    }
     if (state.raceIdx >= 20 && (!rw || rw.phase !== "finished")) {
-      const sortedWcc = Object.entries(state.wccPts).sort((a, b) => b[1] - a[1]);
-      contentEl.innerHTML = `
-        <div class="cq-card" style="max-width:100%;text-align:center;">
-          <h2>🏆 Season ${state.season} Complete!</h2>
-          <p class="dir-card-meta">Your Team finished P${sortedWcc.findIndex(([t]) => t === "Your F1 Team") + 1} with ${state.wccPts["Your F1 Team"]} PTS</p>
-          <button type="button" class="ctrl-btn primary" id="rw-new-season">Start Season ${state.season + 1} (20 Races)</button>
-        </div>
-      `;
-      document.getElementById("rw-new-season").addEventListener("click", startNextSeason20);
+      seasonScreen = "hub";
+      renderSeasonHub();
+      return;
+    }
+    if (seasonScreen === "hub") {
+      renderSeasonHub();
       return;
     }
 
     if (!rw) initRaceWeekend();
     const c = rw.circuit;
     const wetPct = Math.round(rw.wetness);
-    const weatherIcon = wetPct >= 62 ? "🌧️ Heavy Rain" : wetPct >= 26 ? "🌦️ Wet / Rain" : wetPct >= 14 ? "⛅ Damp" : "☀️ Dry";
+    const weatherTxt = wetPct >= 62 ? "HEAVY RAIN" : wetPct >= 26 ? "WET" : wetPct >= 14 ? "DAMP" : "DRY";
     const sortedCars = getSortedCars();
+    const leader = sortedCars.find((x) => !x.dnf) || sortedCars[0];
     const d1Car = rw.cars.find((x) => x.key === "D1");
     const d2Car = rw.cars.find((x) => x.key === "D2");
-    const standingsWcc = Object.entries(state.wccPts).sort((a, b) => b[1] - a[1]);
 
     const forecastBarsHtml = rw.weather.forecastCurve
       .slice(1, rw.totalLaps + 1)
       .map((val, idx) => {
         const lap = idx + 1;
-        const hPct = Math.max(12, val);
+        const hPct = Math.max(14, val);
         const col = val >= 60 ? "#3a86ff" : val >= 25 ? "#38d9c0" : "rgba(255,255,255,0.22)";
-        return `<div class="rw-fc-bar ${lap === rw.leaderLap ? "now" : ""}" data-fclap="${lap}" style="height:${hPct}%;background:${col};" title="Lap ${lap}: ~${val}% rain"></div>`;
+        return `<div class="rw-fc-bar ${lap === rw.leaderLap ? "now" : ""}" data-fclap="${lap}" style="height:${hPct}%;background:${col};width:7px;" title="Lap ${lap}: ~${val}% rain"></div>`;
       })
       .join("");
 
     const driverPanel = (car) => {
-      const rank = car.dnf ? "DNF" : `P${sortedCars.indexOf(car) + 1}`;
+      const rank = car.dnf ? "OUT" : `P${sortedCars.indexOf(car) + 1}`;
       const grip = Math.max(0, Math.round(100 - car.wear));
       const dryCount = [...car.compoundsUsed].filter((t) => t === "S" || t === "M" || t === "H").length;
       const stopOk = car.stops >= rw.mandatoryStops && (rw.hadWetTrack || dryCount >= 2);
       const ersOn = car.ersMode === "overtake";
       return `
-      <div class="rw-driver-box ${car.dnf ? "is-dnf" : ""}" id="rw-drv-box-${car.key}" style="--drv-col:${car.color};">
-        <div class="rw-driver-head">
-          <span style="display:flex;align-items:center;gap:6px;">
-            <span class="rw-drv-pos" id="rw-pos-${car.key}">${rank}</span>
-            <strong style="color:${car.color};">${car.key}</strong>
-            <span style="font-size:12.5px;font-weight:800;color:#fff;">${esc(car.name)}</span>
+      <div class="f1-car-console ${car.dnf ? "is-dnf" : ""}" id="rw-drv-box-${car.key}" style="--drv-col:${car.color};">
+        <div class="f1-car-head">
+          <span style="display:flex;align-items:center;gap:6px;min-width:0;">
+            <span class="f1-pos-box" id="rw-pos-${car.key}" style="width:auto;padding:0 6px;">${rank}</span>
+            <strong style="color:${car.color};font-size:12px;">${car.key}</strong>
+            <span style="font-size:13px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(car.name)}</span>
           </span>
-          <span id="rw-stops-${car.key}" style="font-size:11px;font-weight:800;color:${stopOk ? "#38d996" : "#ffd43b"};">
-            ${stopOk ? `✓ ${car.stops}/${rw.mandatoryStops} Stops` : `⚠ ${car.stops}/${rw.mandatoryStops} Pit Req`}
+          <span id="rw-stops-${car.key}" style="font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:800;white-space:nowrap;color:${stopOk ? "#2ecc71" : "#ffd43b"};">
+            ${stopOk ? `OK ${car.stops}/${rw.mandatoryStops} STOPS` : `REQ ${car.stops}/${rw.mandatoryStops} PIT`}
           </span>
         </div>
 
-        <div class="rw-gap-strip" id="rw-gaps-${car.key}">
-          <span>Grid: P${car.gridPos}</span>
-          <span style="color:#7ee3d7;">Ready for Pit Wall</span>
+        <div class="f1-car-gapbar" id="rw-gaps-${car.key}">
+          <span>GRID P${car.gridPos}</span>
+          <span>PIT WALL READY</span>
         </div>
 
         <div class="rw-meters-row">
           <div class="rw-meter-block">
-            <div class="rw-meter-lbl"><span>Tyre Grip</span><span id="rw-grip-${car.key}"><span class="tyre-pill tyre-${car.tyre}">${car.tyre}</span> ${grip}%</span></div>
-            <div class="rw-tyre-bar"><div class="rw-tyre-fill" id="rw-bar-${car.key}" style="width:${grip}%;"></div></div>
+            <div class="rw-meter-lbl"><span>TYRE</span><span id="rw-grip-${car.key}" style="display:inline-flex;align-items:center;gap:4px;"><span class="f1-tyre-ring tyre-${car.tyre}" style="width:15px;height:15px;font-size:8.5px;">${car.tyre}</span> ${grip}%</span></div>
+            <div class="rw-tyre-bar"><div class="rw-tyre-fill" id="rw-bar-${car.key}" style="width:${grip}%;background:${car.wear > 72 ? "#e10600" : car.wear > 48 ? "#f5d061" : "#00b853"};"></div></div>
           </div>
           <div class="rw-meter-block">
-            <div class="rw-meter-lbl"><span>⚡ ERS Battery</span><span id="rw-ers-val-${car.key}">${Math.round(car.ers)}%</span></div>
+            <div class="rw-meter-lbl"><span>ERS BATTERY</span><span id="rw-ers-val-${car.key}">${Math.round(car.ers)}%</span></div>
             <div class="rw-tyre-bar"><div class="rw-ers-fill" id="rw-ers-bar-${car.key}" style="width:${Math.round(car.ers)}%;"></div></div>
           </div>
         </div>
@@ -4481,41 +4809,40 @@
             ? `
             ${
               rw.phase === "racing"
-                ? `<div class="rw-ctrl-group">
-                     <div class="rw-ctrl-lbl"><span>Pace &amp; Overtake Boost</span></div>
-                     <div class="rw-btn-row">
+                ? `<div class="f1-car-ctrl-line">
+                     <div class="rw-btn-row" style="flex-wrap:nowrap;">
                        ${[
-                         ["save", "🧊 Save"],
-                         ["balanced", "⚖️ Balanced"],
-                         ["push", "🔥 Push"],
+                         ["save", "SAVE"],
+                         ["balanced", "BAL"],
+                         ["push", "PUSH"],
                        ]
                          .map(([p, lbl]) => `<button type="button" class="rw-mini-btn ${car.pace === p ? "active" : ""}" data-pace="${car.key}:${p}">${lbl}</button>`)
                          .join("")}
-                       <button type="button" class="rw-mini-btn ${ersOn ? "active-ers" : ""}" id="rw-ers-btn-${car.key}" data-ers-toggle="${car.key}">${ersOn ? "⚡ ERS BOOST: ON" : "⚡ ERS BOOST: OFF"}</button>
                      </div>
+                     <button type="button" class="rw-mini-btn ${ersOn ? "active-ers" : ""}" id="rw-ers-btn-${car.key}" data-ers-toggle="${car.key}">${ersOn ? "ERS ON" : "ERS OFF"}</button>
                    </div>`
                 : ""
             }
-            <div class="rw-ctrl-group">
+            <div class="rw-ctrl-group" style="gap:3px;">
               <div class="rw-ctrl-lbl">
-                <span>Custom Pit Strategy (Pick Exact Lap &amp; Tyre)</span>
-                <span id="rw-rejoin-${car.key}" style="color:#ffe066;">Est. rejoin: ${estimateRejoinPos(car)}</span>
+                <span>PIT PLAN</span>
+                <span id="rw-rejoin-${car.key}" style="color:#f5d061;font-family:'JetBrains Mono',monospace;">EST REJOIN ${estimateRejoinPos(car)}</span>
               </div>
-              <div class="rw-stint-plan ${car.pitQueue ? "has-plan" : ""}" id="rw-plan-row-${car.key}">
+              <div class="f1-pit-line ${car.pitQueue ? "has-plan" : ""}" id="rw-plan-row-${car.key}">
                 <div class="rw-lap-stepper">
                   <button type="button" class="rw-step-btn" data-pitstep="${car.key}:-1" title="Pit 1 lap earlier">−</button>
-                  <span class="rw-step-val" id="rw-pitlap-${car.key}">${car.pitQueue ? ((car.pitLap || rw.leaderLap) <= rw.leaderLap ? `NOW (L${rw.leaderLap})` : `End L${car.pitLap}`) : `Lap ${car.pitLap || Math.min(rw.totalLaps - 1, Math.max(rw.leaderLap, Math.floor(rw.totalLaps / 2)))}`}</span>
+                  <span class="rw-step-val" id="rw-pitlap-${car.key}">${car.pitQueue ? ((car.pitLap || rw.leaderLap) <= rw.leaderLap ? `NOW L${rw.leaderLap}` : `END L${car.pitLap}`) : `L${car.pitLap || Math.min(rw.totalLaps - 1, Math.max(rw.leaderLap, Math.floor(rw.totalLaps / 2)))}`}</span>
                   <button type="button" class="rw-step-btn" data-pitstep="${car.key}:1" title="Pit 1 lap later">+</button>
                 </div>
-                ${rw.phase === "racing" ? `<button type="button" class="rw-mini-btn" data-pitnow="${car.key}" title="Box at the end of THIS lap">⚡ NOW</button>` : ""}
-                <div class="rw-btn-row">
+                ${rw.phase === "racing" ? `<button type="button" class="rw-mini-btn" data-pitnow="${car.key}" title="Box at the end of THIS lap">BOX NOW</button>` : ""}
+                <div class="rw-btn-row" style="gap:3px;">
                   ${["S", "M", "H", "I", "W"]
-                    .map((t) => `<button type="button" class="rw-mini-btn ${car.pitQueue === t ? "active-pit" : ""}" data-box="${car.key}:${t}">${t}</button>`)
+                    .map((t) => `<button type="button" class="rw-mini-btn ${car.pitQueue === t ? "active-pit" : ""}" data-box="${car.key}:${t}" style="padding:3px 6px;">${t}</button>`)
                     .join("")}
                 </div>
-                <span id="rw-dbl-${car.key}" class="rw-double-stack-warn" style="display:none;align-items:center;gap:5px;">
-                  ⚠ DOUBLE STACK
-                  ${car.key === "D2" ? `<button type="button" class="rw-offset-btn" data-stagger="1">Stagger +1L</button>` : ""}
+                <span id="rw-dbl-${car.key}" class="rw-double-stack-warn" style="display:none;align-items:center;gap:4px;">
+                  DBL STACK
+                  ${car.key === "D2" ? `<button type="button" class="rw-offset-btn" data-stagger="1">+1L</button>` : ""}
                 </span>
               </div>
             </div>
@@ -4526,189 +4853,154 @@
     `;
     };
 
-    const top3 = sortedCars.slice(0, 3);
-    const actionHeader =
+    const topRightControls =
       rw.phase === "pre_quali"
-        ? `<div class="rw-quali-panel">
-             <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
-               <div style="font-size:13px;color:#e4e3e8;">
-                 <strong>Qualifying Briefing:</strong> ${rw.totalLaps} Laps • ${rw.mandatoryStops} Mandatory Pit${rw.mandatoryStops > 1 ? "s" : ""} • ${rw.isStreet ? "🧱 Street Circuit" : "🏁 Permanent GP"} • Weather: <strong>${esc(rw.weather.label)}</strong>
-               </div>
-               <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                 <button type="button" class="ctrl-btn primary" id="rw-start-quali">⚡ Start Flying Lap Qualifying</button>
-                 <button type="button" class="ctrl-btn" id="rw-run-quali">⏩ Instant Quali</button>
-               </div>
+        ? `<div class="f1-top-group">
+             <button type="button" class="ctrl-btn primary" id="rw-start-quali" style="padding:5px 12px;font-size:12px;">Flying Lap Quali</button>
+             <button type="button" class="ctrl-btn" id="rw-run-quali" style="padding:5px 10px;font-size:12px;">Instant Quali</button>
+           </div>`
+        : rw.phase === "quali_live"
+        ? `<span class="f1-meta-tag" style="color:#ffd43b;">FLYING LAP IN PROGRESS</span>`
+        : rw.phase === "grid_ready"
+        ? `<button type="button" class="ctrl-btn primary" id="rw-start-race" style="padding:6px 14px;font-size:12.5px;background:#e10600;border-color:#e10600;">LIGHTS OUT — START ${rw.totalLaps}-LAP GP</button>`
+        : rw.phase === "racing"
+        ? `<div class="f1-top-group">
+             <button type="button" class="ctrl-btn primary" id="rw-pause" style="padding:5px 10px;font-size:11.5px;">${rw.paused ? "▶ Resume" : "⏸ Pause"}</button>
+             <div class="f1-speed-group">
+               <button type="button" class="f1-spd-btn ${rw.speedMult === 0.5 ? "active-mode" : ""}" data-spd="0.5">0.5×</button>
+               <button type="button" class="f1-spd-btn ${rw.speedMult === 1 ? "active-mode" : ""}" data-spd="1">1×</button>
+               <button type="button" class="f1-spd-btn ${rw.speedMult === 2 ? "active-mode" : ""}" data-spd="2">2×</button>
+               <button type="button" class="f1-spd-btn ${rw.speedMult === 4 ? "active-mode" : ""}" data-spd="4">4×</button>
              </div>
-             <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-               <span style="font-size:11.5px;font-weight:800;color:var(--text-secondary);">Quali Run Plan:</span>
+           </div>`
+        : `<button type="button" class="ctrl-btn primary" id="rw-next-gp" style="padding:6px 14px;font-size:12px;background:#e10600;border-color:#e10600;">${state.raceIdx >= 20 ? `Season ${state.season} Finale →` : `Season Hub (Next: R${state.raceIdx + 1}/20) →`}</button>`;
+
+    const top3 = sortedCars.slice(0, 3);
+    const contextBar =
+      rw.phase === "pre_quali"
+        ? `<div class="f1-orders-strip">
+             <span class="f1-strip-lbl">Qualifying Run Plan</span>
+             <div class="rw-btn-row">
                ${[
-                 ["clean", "🟢 Clean Air (Safe +1%)"],
-                 ["late", "🔥 Late Track Evolution (+3% Grip / Risk)"],
-                 ["tow", "🚀 Slipstream Tow (D2 boosts D1 Pole!)"],
+                 ["clean", "Clean Air (+1% Safe)"],
+                 ["late", "Late Track Evo (+3% / Risk)"],
+                 ["tow", "Slipstream Tow (Boost D1)"],
                ]
                  .map(([id, lbl]) => `<button type="button" class="rw-mini-btn ${rw.qualiStrat === id ? "active" : ""}" data-qstrat="${id}">${lbl}</button>`)
                  .join("")}
              </div>
            </div>`
-        : rw.phase === "quali_live"
-        ? `<div class="rw-quali-panel">
-             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-               <strong style="font-size:13.5px;color:#ffe066;">Flying Lap in progress — complete the Apex / DRS timing window.</strong>
-             </div>
-           </div>`
         : rw.phase === "grid_ready"
-        ? `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
-             <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-               <span style="font-size:12px;font-weight:800;color:#38d9c0;">D1 Start Tyre:</span>
+        ? `<div class="f1-orders-strip">
+             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+               <span class="f1-strip-lbl" style="color:#38d9c0;">D1 Start Tyre</span>
                ${["S", "M", "H", "I", "W"].map((t) => `<button type="button" class="rw-mini-btn ${rw.startTyreD1 === t ? "active" : ""}" data-st1="${t}">${t}</button>`).join("")}
-               <span style="font-size:12px;font-weight:800;color:#f5d061;margin-left:8px;">D2 Start Tyre:</span>
+             </div>
+             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+               <span class="f1-strip-lbl" style="color:#f5d061;">D2 Start Tyre</span>
                ${["S", "M", "H", "I", "W"].map((t) => `<button type="button" class="rw-mini-btn ${rw.startTyreD2 === t ? "active" : ""}" data-st2="${t}">${t}</button>`).join("")}
              </div>
-             <button type="button" class="ctrl-btn primary" id="rw-start-race">🔴 Lights Out — Start ${rw.totalLaps}-Lap GP!</button>
            </div>`
         : rw.phase === "racing"
-        ? `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
-             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-               <button type="button" class="ctrl-btn primary" id="rw-pause">${rw.paused ? "▶ Resume" : "⏸ Pause"}</button>
-               <button type="button" class="ctrl-btn ${rw.speedMult === 0.5 ? "active-mode" : ""}" data-spd="0.5">0.5× Slow</button>
-               <button type="button" class="ctrl-btn ${rw.speedMult === 1 ? "active-mode" : ""}" data-spd="1">1× Normal</button>
-               <button type="button" class="ctrl-btn ${rw.speedMult === 2 ? "active-mode" : ""}" data-spd="2">2× Fast</button>
-               <button type="button" class="ctrl-btn ${rw.speedMult === 4 ? "active-mode" : ""}" data-spd="4">4× Turbo</button>
+        ? `<div class="f1-orders-strip">
+             <span class="f1-strip-lbl">Pit Wall Team Orders</span>
+             <div class="rw-btn-row">
+               <button type="button" class="rw-mini-btn ${rw.teamOrder === "free" ? "active-order" : ""}" data-team-order="free">Free to Race</button>
+               <button type="button" class="rw-mini-btn ${rw.teamOrder === "hold" ? "active-order" : ""}" data-team-order="hold">Hold Positions</button>
+               <button type="button" class="rw-mini-btn ${rw.teamOrder === "swap" ? "active-order" : ""}" data-team-order="swap">Swap Cars</button>
              </div>
-             <span class="rw-rules-pill">FIA: Min ${rw.mandatoryStops} Pit${rw.mandatoryStops > 1 ? "s" : ""} &amp; 2 Dry Compounds • [Space] Pause</span>
+             <span style="font-family:'JetBrains Mono',monospace;font-size:10px;color:#8c90a0;">[SPACE] PAUSE • MIN ${rw.mandatoryStops} PIT • 2 DRY</span>
            </div>`
-        : `<div style="width:100%;">
-             <div class="rw-podium-grid">
-               ${[1, 0, 2]
+        : rw.phase === "finished"
+        ? `<div class="f1-finish-bar">
+             <div class="f1-podium-strip">
+               ${[0, 1, 2]
                  .map((idx) => {
                    const pc = top3[idx];
                    if (!pc) return "";
-                   const medals = ["🥇 P1 WINNER", "🥈 P2 PODIUM", "🥉 P3 PODIUM"];
-                   return `<div class="rw-podium-step ${idx === 0 ? "p1" : ""}">
-                     <span style="font-size:11px;font-weight:900;color:${idx === 0 ? "#ffe066" : "#ccc"};">${medals[idx]}</span>
-                     <strong style="font-size:15px;color:#fff;">${esc(pc.name)}</strong>
-                     <span style="font-size:11.5px;color:${pc.color};font-weight:700;">${esc(pc.team)}</span>
+                   return `<div class="f1-pod-box ${idx === 0 ? "p1" : ""}">
+                     <span style="display:flex;align-items:center;gap:6px;min-width:0;">
+                       <span class="f1-pos-box">${idx + 1}</span>
+                       <strong style="font-size:12.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(pc.name)}</strong>
+                     </span>
+                     <span style="font-size:10.5px;color:${pc.color};font-weight:700;white-space:nowrap;">${esc(pc.team)}</span>
                    </div>`;
                  })
                  .join("")}
              </div>
-             <div class="result-banner win" style="width:100%;">
-               🏁 Chequered Flag! D1: <strong>${typeof rw.finishSummary.d1Rank === "number" ? "P" + rw.finishSummary.d1Rank : "DNF"}</strong>${d1Car && d1Car.penaltyText ? ` (${esc(d1Car.penaltyText)})` : ""} • D2: <strong>${typeof rw.finishSummary.d2Rank === "number" ? "P" + rw.finishSummary.d2Rank : "DNF"}</strong>${d2Car && d2Car.penaltyText ? ` (${esc(d2Car.penaltyText)})` : ""} • +${rw.finishSummary.coinsWon} 🪙 • +${rw.finishSummary.tpWon} TP
-               ${rw.fastestLap.driver ? ` • 🟣 Fastest Lap: <strong>${esc(rw.fastestLap.driver)}</strong>` : ""}
-               ${rw.finishSummary.endSeasonMsg ? `<br>${esc(rw.finishSummary.endSeasonMsg)}` : ""}
-               <div style="margin-top:10px;">
-                 <button type="button" class="ctrl-btn primary" id="rw-next-gp">${state.raceIdx >= 20 ? `Start Season ${state.season + 1}` : `Next GP (${state.raceIdx + 1}/20) →`}</button>
-               </div>
+             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12.5px;color:#eef0f6;">
+               <span>
+                 CHEQUERED FLAG — D1: <strong>${typeof rw.finishSummary.d1Rank === "number" ? "P" + rw.finishSummary.d1Rank : "DNF"}</strong>${d1Car && d1Car.penaltyText ? ` (${esc(d1Car.penaltyText)})` : ""} •
+                 D2: <strong>${typeof rw.finishSummary.d2Rank === "number" ? "P" + rw.finishSummary.d2Rank : "DNF"}</strong>${d2Car && d2Car.penaltyText ? ` (${esc(d2Car.penaltyText)})` : ""} •
+                 <strong style="color:#f5d061;">+${rw.finishSummary.coinsWon} Coins</strong> • <strong style="color:#38d9c0;">+${rw.finishSummary.tpWon} TP</strong>
+                 ${rw.fastestLap.driver ? ` • FL: ${esc(rw.fastestLap.driver)}` : ""}
+                 ${rw.finishSummary.endSeasonMsg ? ` • ${esc(rw.finishSummary.endSeasonMsg)}` : ""}
+               </span>
              </div>
-           </div>`;
+           </div>`
+        : "";
+
+    const towerHeaderVal =
+      rw.phase === "racing"
+        ? `${rw.leaderLap} / ${rw.totalLaps}`
+        : rw.phase === "quali_live"
+        ? "QUALI"
+        : rw.phase === "grid_ready"
+        ? "GRID"
+        : rw.phase === "finished"
+        ? "FINAL"
+        : "PRE-GP";
 
     contentEl.innerHTML = `
-      <div class="rw-weather-bar">
-        <span><strong>${c.flag} Round ${Math.min(20, state.raceIdx + (rw.phase === "finished" ? 0 : 1))}/20: ${esc(c.short)}</strong> (${rw.totalLaps} Laps)</span>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <span style="font-size:11px;color:var(--text-secondary);">Rain Forecast (L1→L${rw.totalLaps}):</span>
-          <div class="rw-forecast-strip">${forecastBarsHtml}</div>
+      <div class="f1-top-strip">
+        <div class="f1-top-group">
+          ${rw.phase === "pre_quali" ? `<button type="button" class="ctrl-btn" id="rw-back-hub" style="padding:4px 9px;font-size:11px;">← Hub</button>` : ""}
+          <span class="f1-flag-pill flag-green" id="rw-flag-banner">${rw.phase === "finished" ? "CHEQUERED" : "GREEN FLAG"}</span>
+          <span class="f1-circuit-chip">${c.flag} R${Math.min(20, state.raceIdx + (rw.phase === "finished" ? 0 : 1))}/20 ${esc(c.short)}</span>
+          <span class="f1-fl-chip" id="rw-fl-info" style="display:${rw.fastestLap.driver ? "inline-block" : "none"};">${rw.fastestLap.driver ? `FL ${esc(rw.fastestLap.driver)}` : ""}</span>
         </div>
-        <span id="rw-live-weather">${weatherIcon} (${wetPct}%)</span>
+
+        <div class="f1-top-group">
+          <div class="rw-forecast-strip" style="height:22px;padding:2px 5px;">${forecastBarsHtml}</div>
+          <span id="rw-live-weather" style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;color:#d6d8e3;white-space:nowrap;">${weatherTxt} ${wetPct}%</span>
+        </div>
+
+        ${topRightControls}
       </div>
 
-      ${
-        rw.phase === "racing"
-          ? `<div class="rw-flag-banner flag-green" id="rw-flag-banner">
-               <span id="rw-flag-text">🟢 GREEN FLAG — TRACK CLEAR</span>
-               <span id="rw-fl-info">Track Clear</span>
-             </div>`
-          : ""
-      }
+      <div class="f1-race-stage">
+        <aside class="f1-tower">
+          <div class="f1-tower-head">
+            <div>
+              <div class="f1-tower-lap-lbl">LAP</div>
+              <div class="f1-tower-lap-num" id="rw-lap-text">${towerHeaderVal}</div>
+            </div>
+            <span class="f1-tower-cols">TYRE • INT</span>
+          </div>
+          <div class="f1-tower-list" id="rw-timing-tower">
+            ${sortedCars.map((car, i) => buildTimingTowerRow(car, i, sortedCars, leader, rw.phase)).join("")}
+          </div>
+        </aside>
 
-      <div class="cq-card" style="max-width:100%;">${actionHeader}</div>
-
-      <div class="rw-layout">
-        <div class="cq-card" style="max-width:100%;gap:10px;">
-          <div class="rw-track-radar" style="height:245px;">
-            <canvas id="rw-radar-canvas" width="720" height="245"></canvas>
+        <div class="f1-pitwall-col">
+          <div class="f1-radar-stage">
+            <canvas id="rw-radar-canvas" width="760" height="240"></canvas>
             <div class="rw-radar-overlay-hud">
-              <span class="rw-radar-pill">📡 ${esc(c.short.toUpperCase())}</span>
-              <span class="rw-radar-pill" id="rw-lap-text">${rw.phase === "racing" ? `LAP ${rw.leaderLap} / ${rw.totalLaps}` : rw.phase === "quali_live" ? "FLYING LAP" : rw.phase.toUpperCase()}</span>
+              <span class="rw-radar-pill" style="border-radius:2px;">${esc(c.short.toUpperCase())} • ${rw.totalLaps} LAPS</span>
+              <span class="rw-radar-pill" style="border-radius:2px;">MIN ${rw.mandatoryStops} PIT${rw.mandatoryStops > 1 ? "S" : ""} • 2 DRY COMPOUNDS</span>
             </div>
             <div class="rw-broadcast-toast" id="rw-broadcast-toast" style="display:none;"></div>
-            <div id="rw-pit-boost-slot" class="rw-pit-float-slot"></div>
           </div>
 
-          ${
-            rw.phase === "racing"
-              ? `<div class="rw-shared-orders">
-                   <span style="font-size:11.5px;font-weight:800;letter-spacing:0.06em;color:var(--text-secondary);text-transform:uppercase;">🎧 Pit Wall Team Orders</span>
-                   <div class="rw-btn-row">
-                     <button type="button" class="rw-mini-btn ${rw.teamOrder === "free" ? "active-order" : ""}" data-team-order="free">🏁 Free to Race</button>
-                     <button type="button" class="rw-mini-btn ${rw.teamOrder === "hold" ? "active-order" : ""}" data-team-order="hold">✋ Hold Positions</button>
-                     <button type="button" class="rw-mini-btn ${rw.teamOrder === "swap" ? "active-order" : ""}" data-team-order="swap">🔁 Swap Cars ("Pusť ho!")</button>
-                   </div>
-                 </div>`
-              : ""
-          }
+          ${contextBar}
 
-          <div class="rw-drivers-grid">
+          <div class="f1-cars-row">
             ${driverPanel(d1Car)}
             ${driverPanel(d2Car)}
           </div>
 
-          <div class="rw-log-feed" id="rw-log-feed">
-            ${rw.logs.slice(0, 10).map((l) => `<div class="rw-log-item log-${l.type || "info"}">${esc(l.text)}</div>`).join("") || "<div>Choose your Qualifying Run Plan and launch your Flying Lap!</div>"}
-          </div>
-        </div>
-
-        <div class="cq-card" style="max-width:100%;gap:10px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <h3 style="font-size:14px;margin:0;">📺 Live Timing Tower (20 Cars)</h3>
-            <span style="font-size:11px;color:var(--text-secondary);">Pos • Δ • Tyre • Gap</span>
-          </div>
-          <div class="rw-timing-tower" id="rw-timing-tower">
-            ${sortedCars
-              .map((car, i) => {
-                const pos = i + 1;
-                const gapTxt = car.dnf
-                  ? `<span class="rw-status-tag dnf">DNF</span>`
-                  : i === 0
-                  ? `<strong style="color:#ffe066;">${rw.phase === "grid_ready" ? "POLE" : "LEAD"}</strong>`
-                  : rw.phase === "grid_ready" && typeof car.qualiGap === "number"
-                  ? `+${car.qualiGap.toFixed(3)}s`
-                  : `+${(i * 0.4).toFixed(1)}s`;
-                return `<div class="rw-timing-row ${car.isPlayer ? "player-car" : ""} ${car.dnf ? "car-dnf" : ""}">
-                  <span class="rw-pos-num">${pos}</span>
-                  <span class="rw-delta-eq">•</span>
-                  <span class="rw-team-bar" style="background:${car.color};"></span>
-                  <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(car.name)}</span>
-                  <span style="display:flex;align-items:center;gap:5px;">
-                    <span class="tyre-pill tyre-${car.tyre}">${car.tyre}</span>
-                    <span style="min-width:48px;text-align:right;">${gapTxt}</span>
-                  </span>
-                </div>`;
-              })
-              .join("")}
-          </div>
-          <div class="rw-standings-head">
-            <h3 style="font-size:14px;margin:0;">${standingsMode === "wdc" ? "Drivers' Standings (WDC)" : "Constructors' Standings (WCC)"}</h3>
-            <div style="display:flex;gap:4px;">
-              <button type="button" class="rw-mini-btn ${standingsMode === "wcc" ? "active" : ""}" data-standings-tab="wcc">WCC</button>
-              <button type="button" class="rw-mini-btn ${standingsMode === "wdc" ? "active" : ""}" data-standings-tab="wdc">WDC</button>
-            </div>
-          </div>
-          <div style="max-height:210px;overflow-y:auto;">
-          <table class="fut-standings-table">
-            <tbody id="rw-standings-tbody">
-              ${
-                standingsMode === "wdc"
-                  ? (Object.entries(state.wdcPts || {})
-                      .sort((a, b) => b[1] - a[1])
-                      .map(([drv, ptsVal], idx) => `<tr class="${(d1Car && drv === d1Car.name) || (d2Car && drv === d2Car.name) ? "is-player" : ""}"><td>P${idx + 1}</td><td>${esc(drv)}</td><td>${ptsVal} PTS</td></tr>`)
-                      .join("") || `<tr><td colspan="3" style="text-align:center;color:var(--text-secondary);">No races completed yet</td></tr>`)
-                  : standingsWcc
-                      .map(([tm, ptsVal], idx) => `<tr class="${tm === "Your F1 Team" ? "is-player" : ""}"><td>P${idx + 1}</td><td>${esc(tm)}</td><td>${ptsVal} PTS</td></tr>`)
-                      .join("")
-              }
-            </tbody>
-          </table>
+          <div class="f1-log-ticker" id="rw-log-feed">
+            ${rw.logs.slice(0, 12).map((l) => `<div class="rw-log-item log-${l.type || "info"}">${esc(l.text)}</div>`).join("") || "<div>Select your Qualifying Run Plan and start Qualifying.</div>"}
           </div>
         </div>
       </div>
@@ -4724,13 +5016,13 @@
       if (!rwRafId) resumeQualiLoop();
     }
 
-    contentEl.querySelectorAll("[data-standings-tab]").forEach((b) =>
-      b.addEventListener("click", () => {
-        standingsMode = b.dataset.standingsTab;
-        if (rw.phase === "racing") rw.shellBuilt = false;
+    const backHubBtn = document.getElementById("rw-back-hub");
+    if (backHubBtn) {
+      backHubBtn.addEventListener("click", () => {
+        seasonScreen = "hub";
         renderSeasonTab();
-      })
-    );
+      });
+    }
 
     const sqBtn = document.getElementById("rw-start-quali");
     if (sqBtn) sqBtn.addEventListener("click", startInteractiveQualifying);
@@ -4756,8 +5048,15 @@
     );
     const nxBtn = document.getElementById("rw-next-gp");
     if (nxBtn) nxBtn.addEventListener("click", () => {
-      if (state.raceIdx >= 20) startNextSeason20();
-      else { initRaceWeekend(); renderSeasonTab(); }
+      if (state.raceIdx >= 20) {
+        rw = null;
+        seasonScreen = "hub";
+        renderSeasonTab();
+      } else {
+        initRaceWeekend();
+        seasonScreen = "hub";
+        renderSeasonTab();
+      }
     });
 
     contentEl.querySelectorAll("[data-st1]").forEach((b) =>
@@ -4800,10 +5099,10 @@
         const ord = b.dataset.teamOrder;
         rw.teamOrder = ord;
         if (ord === "swap") {
-          pushRaceLog(`🎧 PIT WALL: "Swap positions when within range — let your teammate through!"`, "radio");
+          pushRaceLog(`PIT WALL: "Swap positions when within range — let your teammate through."`, "radio");
           if (sfx && sfx.radioBeep) sfx.radioBeep();
         } else if (ord === "hold") {
-          pushRaceLog(`🎧 PIT WALL: "Hold positions, bring both cars home cleanly."`, "radio");
+          pushRaceLog(`PIT WALL: "Hold positions, bring both cars home cleanly."`, "radio");
         }
         syncPitWallButtons();
       })
@@ -4831,7 +5130,7 @@
         if (!car.pitQueue) {
           car.pitQueue = rw.wetness >= 68 ? "W" : rw.wetness >= 26 ? "I" : car.tyre === "S" ? "M" : "S";
         }
-        pushRaceLog(`🎧 PIT WALL: "BOX THIS LAP ${car.short}! Boxing at end of L${car.pitLap} for ${TYRES[car.pitQueue].name}s!"`, "radio");
+        pushRaceLog(`PIT WALL: "BOX THIS LAP ${car.short}! End of L${car.pitLap} for ${TYRES[car.pitQueue].name}s."`, "radio");
         if (sfx && sfx.radioBeep) sfx.radioBeep();
         syncPitWallButtons();
         updateRaceLiveDOM();
@@ -4843,7 +5142,7 @@
         const d2 = rw.cars.find((x) => x.key === "D2");
         if (d1 && d2 && !d2.dnf) {
           d2.pitLap = Math.min(rw.totalLaps - 1, (d1.pitLap || rw.leaderLap) + 1);
-          pushRaceLog(`🎧 PIT WALL: Staggered pit plan — D1 L${d1.pitLap || rw.leaderLap}, D2 L${d2.pitLap} (No double-stack!).`, "radio");
+          pushRaceLog(`PIT WALL: Staggered pit plan — D1 L${d1.pitLap || rw.leaderLap}, D2 L${d2.pitLap}.`, "radio");
           if (sfx) sfx.correct();
           if (rw.phase === "grid_ready") renderSeasonTab();
           else { syncPitWallButtons(); updateRaceLiveDOM(); }
@@ -4857,20 +5156,19 @@
         if (car && !car.dnf) {
           if (car.pitQueue === t) {
             car.pitQueue = null;
-            pushRaceLog(`🎧 PIT WALL: Cancelled scheduled pit stop for ${car.short}.`, "radio");
+            pushRaceLog(`PIT WALL: Cancelled scheduled pit stop for ${car.short}.`, "radio");
           } else {
             car.pitQueue = t;
             const minL = Math.max(1, rw.leaderLap);
             const maxL = rw.totalLaps - 1;
             if (!car.pitLap || car.pitLap < minL) {
-              // Smart default: if picking Inters/Wets before rain arrives, snap to rainStart - 1!
               if ((t === "I" || t === "W") && rw.weather.rainStart > minL) {
                 car.pitLap = Math.min(maxL, Math.max(minL, rw.weather.rainStart - 1));
               } else {
                 car.pitLap = Math.min(maxL, rw.phase === "grid_ready" ? Math.floor(rw.totalLaps / 2) : minL);
               }
             }
-            pushRaceLog(`🎧 PIT WALL: Scheduled ${car.short} → End of L${car.pitLap} for ${TYRES[car.pitQueue].name}s!`, "radio");
+            pushRaceLog(`PIT WALL: Scheduled ${car.short} -> End of L${car.pitLap} for ${TYRES[car.pitQueue].name}s.`, "radio");
             if (sfx && sfx.radioBeep) sfx.radioBeep();
           }
           if (rw.phase === "grid_ready") renderSeasonTab();
@@ -5249,6 +5547,7 @@
 
   function render() {
     updatePills();
+    if (contentEl) contentEl.classList.toggle("is-season-screen", activeTab === "season");
     if (activeTab !== "season") {
       stopRaceLoop();
       stopMinigameLoop();
@@ -5271,6 +5570,51 @@
     activeTab = tabKey;
     render();
   };
+
+  function resetConfirmUi() {
+    if (settingsResetBtn) settingsResetBtn.classList.remove("hidden");
+    if (settingsResetConfirm) settingsResetConfirm.classList.add("hidden");
+    if (settingsResetCancel) settingsResetCancel.classList.add("hidden");
+  }
+
+  function openSettingsModal() {
+    if (!settingsModal) return;
+    resetConfirmUi();
+    updatePills();
+    settingsModal.classList.remove("hidden");
+  }
+
+  function closeSettingsModal() {
+    if (!settingsModal) return;
+    resetConfirmUi();
+    settingsModal.classList.add("hidden");
+  }
+
+  if (settingsBtn) settingsBtn.addEventListener("click", openSettingsModal);
+  if (settingsCloseBtn) settingsCloseBtn.addEventListener("click", closeSettingsModal);
+  if (settingsModal) {
+    settingsModal.addEventListener("click", (e) => {
+      if (e.target === settingsModal) closeSettingsModal();
+    });
+  }
+  if (settingsResetBtn) {
+    settingsResetBtn.addEventListener("click", () => {
+      settingsResetBtn.classList.add("hidden");
+      if (settingsResetConfirm) settingsResetConfirm.classList.remove("hidden");
+      if (settingsResetCancel) settingsResetCancel.classList.remove("hidden");
+    });
+  }
+  if (settingsResetCancel) settingsResetCancel.addEventListener("click", resetConfirmUi);
+  if (settingsResetConfirm) {
+    settingsResetConfirm.addEventListener("click", () => {
+      state = activeProfile === "dev" ? createDevState() : createInitialState();
+      seasonScreen = "hub";
+      saveState();
+      initRaceWeekend();
+      closeSettingsModal();
+      render();
+    });
+  }
 
   const viewFutEl = document.getElementById("view-fut");
   if (viewFutEl && typeof MutationObserver !== "undefined") {
@@ -5302,6 +5646,8 @@
       activeProfile = next;
       localStorage.setItem(FUT_PROFILE_KEY, activeProfile);
       state = loadProfileState(activeProfile);
+      seasonScreen = "hub";
+      resetConfirmUi();
       initRaceWeekend();
       render();
     });

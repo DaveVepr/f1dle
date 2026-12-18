@@ -6,7 +6,7 @@
   <title>GRAN F1 — World Map &amp; Motorsport Paddock</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&family=Titillium+Web:wght@400;600;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -54,6 +54,9 @@
           <span id="top-tp-val">🏋️ 80 TP</span>
         </div>
         <button id="btn-sound" class="gt-icon-btn" type="button" title="Toggle Audio">🔊</button>
+        <button id="btn-settings" class="gt-icon-btn" type="button" title="Settings">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
       </div>
     </header>
     <div id="xp-toast-container" class="xp-toast-container"></div>
@@ -134,15 +137,11 @@
         <div class="gt-spot-desc" id="gt-hover-desc">Hover over any landmark on the circuit to inspect its motorsport discipline, or click to enter.</div>
       </div>
 
-      <!-- Bottom-Right GT7 Career & Godmode Card -->
+      <!-- Bottom-Right GT7 Career Summary -->
       <div class="gt-hub-dock">
         <div class="gt-hub-team-row">
           <span id="hub-ovr-chip" class="gt-hub-pill">Team OVR: —</span>
           <span id="hub-season-chip" class="gt-hub-pill">Season 1 • 1/20</span>
-        </div>
-        <div class="size-selector" id="hub-profile-selector" title="Switch Career vs Godmode/Dev">
-          <button class="size-btn active" data-profile="normal">🏎️ Normal Career</button>
-          <button class="size-btn" data-profile="dev">⚡ Godmode Dev</button>
         </div>
       </div>
     </section>
@@ -432,19 +431,6 @@
 
     <!-- VIEW 14: F1 ULTIMATE TEAM (FUT 3.0) -->
     <section id="view-fut" class="game-view hidden">
-      <div class="gt-stage-bar">
-        <div class="size-selector" id="fut-profile-selector">
-          <button class="size-btn active" data-profile="normal">🏎️ Normal Career</button>
-          <button class="size-btn" data-profile="dev">⚡ Godmode / Dev</button>
-        </div>
-        <div class="action-buttons">
-          <span class="pill draw" id="fut-coins-pill">🪙 500 Coins</span>
-          <span class="pill timer" id="fut-tp-pill">🏋️ 80 TP</span>
-          <span class="pill win" id="fut-ovr-pill">Team OVR: —</span>
-          <span class="pill timer" id="fut-chem-pill">Chem: 0%</span>
-          <span class="pill loss" id="fut-season-pill">Season 1 • Race 1/20</span>
-        </div>
-      </div>
       <div id="fut-content" class="fut-content"></div>
     </section>
   </div><!-- /.app-shell -->
@@ -452,6 +438,38 @@
   <!-- FUT Pack Walkout / Signing Modal -->
   <div id="fut-pack-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card fut-walkout-card" id="fut-walkout-card"></div>
+  </div>
+
+  <!-- Settings Modal (Career Mode / Godmode & Progress Reset) -->
+  <div id="fut-settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card f1-settings-card">
+      <div class="f1-settings-head">
+        <div>
+          <div class="f1-kicker">SYSTEM SETTINGS</div>
+          <h2 class="modal-title" style="margin:0;">Career &amp; Profile</h2>
+        </div>
+        <button id="fut-settings-close" class="modal-close" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="f1-settings-body">
+        <div class="f1-settings-section">
+          <div class="f1-settings-label">Game Mode</div>
+          <div class="f1-settings-desc">Switch between standard career progression and Godmode / Dev (unlimited coins &amp; TP).</div>
+          <div class="f1-mode-toggle" id="settings-profile-selector">
+            <button type="button" class="f1-mode-btn active" data-profile="normal">Normal Career</button>
+            <button type="button" class="f1-mode-btn" data-profile="dev">Godmode / Dev</button>
+          </div>
+        </div>
+        <div class="f1-settings-section f1-settings-danger">
+          <div class="f1-settings-label">Reset Progress</div>
+          <div class="f1-settings-desc" id="settings-reset-desc">Reset your active career club, R&amp;D levels, and season standings back to Race 1.</div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button type="button" class="ctrl-btn danger" id="settings-reset-btn">Reset Active Career</button>
+            <button type="button" class="ctrl-btn primary hidden" id="settings-reset-confirm">Confirm Wipe</button>
+            <button type="button" class="ctrl-btn hidden" id="settings-reset-cancel">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- F1 Grid Modals -->
