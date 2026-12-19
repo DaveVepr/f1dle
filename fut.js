@@ -714,46 +714,50 @@
 
     let tierColor = initialColor || "#f5d061";
     let warpSpeed = mode === "tunnel" ? 1.0 : 0;
+    let pyroActive = false;
     const particles = [];
     const confetti = [];
+    const shockwaves = [];
     const coins = [];
-    const streaks = Array.from({ length: 28 }, () => ({
+    const tunnelRings = Array.from({ length: 12 }, (_, i) => ({ z: (i + 1) / 12 }));
+    const streaks = Array.from({ length: 22 }, () => ({
       x: Math.random(),
       y: Math.random(),
-      len: 0.04 + Math.random() * 0.12,
-      spd: 0.008 + Math.random() * 0.018,
-      a: 0.12 + Math.random() * 0.35,
+      len: 0.04 + Math.random() * 0.1,
+      spd: 0.01 + Math.random() * 0.016,
+      a: 0.12 + Math.random() * 0.28,
     }));
 
     const burst = (count, speedMul = 1, withConfetti = false) => {
       const cx = canvas.width * 0.5;
       const cy = canvas.height * 0.48;
-      const cap = Math.min(85, Math.round(count * Math.max(0.45, Math.min(1.3, intensity))));
+      const cap = Math.min(90, Math.round(count * Math.max(0.45, Math.min(1.3, intensity))));
       for (let i = 0; i < cap; i++) {
         const ang = Math.random() * Math.PI * 2;
-        const spd = (3.2 + Math.random() * 11) * speedMul;
+        const spd = (3.4 + Math.random() * 11.5) * speedMul;
         particles.push({
-          x: cx + (Math.random() - 0.5) * 40,
-          y: cy + (Math.random() - 0.5) * 30,
+          x: cx + (Math.random() - 0.5) * 44,
+          y: cy + (Math.random() - 0.5) * 32,
           vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd - 1.5,
-          r: 1.8 + Math.random() * 3.4,
+          vy: Math.sin(ang) * spd - 1.6,
+          r: 2 + Math.random() * 3.5,
           life: 1,
-          decay: 0.014 + Math.random() * 0.014,
+          decay: 0.013 + Math.random() * 0.013,
           col: i % 3 === 0 ? "#ffffff" : tierColor,
         });
       }
+      shockwaves.push({ r: 18, alpha: 0.85, lw: intensity >= 1.3 ? 5 : 3.5 });
       if (withConfetti) {
         const cols = [tierColor, "#ffffff", "#f5d061", "#e10600"];
-        const cCap = Math.min(55, Math.round(40 * Math.max(0.7, Math.min(1.3, intensity))));
+        const cCap = Math.min(60, Math.round(44 * Math.max(0.7, Math.min(1.3, intensity))));
         for (let i = 0; i < cCap; i++) {
           const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.0;
-          const spd = (4.5 + Math.random() * 9.5) * speedMul;
+          const spd = (4.5 + Math.random() * 10) * speedMul;
           confetti.push({
-            x: cx + (Math.random() - 0.5) * (canvas.width * 0.42),
-            y: cy + (Math.random() - 0.5) * 60,
+            x: cx + (Math.random() - 0.5) * (canvas.width * 0.44),
+            y: cy + (Math.random() - 0.5) * 65,
             vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd - 2.2,
+            vy: Math.sin(ang) * spd - 2.3,
             w: 6 + Math.random() * 6,
             h: 3 + Math.random() * 3.5,
             rot: Math.random() * Math.PI * 2,
@@ -763,8 +767,8 @@
           });
         }
       }
-      if (particles.length > 140) particles.splice(0, particles.length - 140);
-      if (confetti.length > 90) confetti.splice(0, confetti.length - 90);
+      if (particles.length > 160) particles.splice(0, particles.length - 160);
+      if (confetti.length > 100) confetti.splice(0, confetti.length - 100);
     };
 
     const spawnCoinShower = (count = 75) => {
@@ -787,25 +791,103 @@
     };
 
     let lastTs = performance.now();
+    let tick = 0;
     function frame(nowTs) {
       const dt = Math.min(2.2, Math.max(0.5, (nowTs - lastTs) / 16.67));
       lastTs = nowTs;
+      tick += 0.016 * dt;
       const w = canvas.width;
       const h = canvas.height;
+      const cx = w * 0.5;
+      const cy = h * 0.47;
       ctx.clearRect(0, 0, w, h);
 
-      // 1) Crisp F1 Broadcast Horizontal Speed Telemetry Streaks (super fast 1px/2px lines)
+      // 1) 60 FPS 3D Perspective F1 Tunnel Ribs + Runway Floor Lines
       if (warpSpeed > 0.02) {
         ctx.strokeStyle = tierColor;
-        ctx.lineWidth = 1.5;
+        for (let i = 0; i < tunnelRings.length; i++) {
+          const ring = tunnelRings[i];
+          ring.z -= 0.011 * warpSpeed * dt * Math.max(0.75, intensity * 0.8);
+          if (ring.z <= 0.03) ring.z = 1.0;
+          const persp = 1 / ring.z;
+          const rw = Math.min(w * 1.4, 72 * persp);
+          const rh = Math.min(h * 1.4, 46 * persp);
+          ctx.globalAlpha = Math.min(0.45, (1 - ring.z) * 0.55);
+          ctx.lineWidth = Math.max(1, (1 - ring.z) * 3.6);
+          const cutW = rw * 0.22;
+          const cutH = rh * 0.24;
+          ctx.beginPath();
+          ctx.moveTo(cx - rw + cutW, cy - rh);
+          ctx.lineTo(cx + rw - cutW, cy - rh);
+          ctx.lineTo(cx + rw, cy - rh + cutH);
+          ctx.lineTo(cx + rw, cy + rh - cutH);
+          ctx.lineTo(cx + rw - cutW, cy + rh);
+          ctx.lineTo(cx - rw + cutW, cy + rh);
+          ctx.lineTo(cx - rw, cy + rh - cutH);
+          ctx.lineTo(cx - rw, cy - rh + cutH);
+          ctx.closePath();
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 0.22;
+        ctx.lineWidth = 1.4;
+        for (let s = -3; s <= 3; s++) {
+          ctx.beginPath();
+          ctx.moveTo(cx + s * 22, cy + 44);
+          ctx.lineTo(cx + s * (w * 0.22), h + 10);
+          ctx.stroke();
+        }
+      }
+
+      // 2) Sweeping Stadium Spotlight Cones (zero per-frame gradient allocation!)
+      if (intensity >= 0.7 && mode === "tunnel") {
+        ctx.fillStyle = tierColor;
+        ctx.globalAlpha = intensity >= 1.25 ? 0.085 : 0.05;
+        for (let side = -1; side <= 1; side += 2) {
+          const sx = side < 0 ? w * 0.1 : w * 0.9;
+          const sy = h + 16;
+          const sweep = Math.sin(tick * 1.4 + (side < 0 ? 0 : 1.9)) * 0.34;
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(side * -0.4 + sweep);
+          ctx.beginPath();
+          ctx.moveTo(-20, 0);
+          ctx.lineTo(20, 0);
+          ctx.lineTo(155, -h * 1.2);
+          ctx.lineTo(-155, -h * 1.2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // 3) Twin Floor Pyrotechnic Spark Fountains during Walkout Reveal
+      if (pyroActive && intensity >= 0.95) {
+        for (let side = -1; side <= 1; side += 2) {
+          if (Math.random() < 0.75) {
+            const fx = cx + side * (w * 0.26);
+            particles.push({
+              x: fx + (Math.random() - 0.5) * 14,
+              y: h - 10,
+              vx: side * (0.4 + Math.random() * 1.6) + (Math.random() - 0.5) * 2.0,
+              vy: -(6.8 + Math.random() * 7.2),
+              r: 2 + Math.random() * 2.2,
+              life: 1,
+              decay: 0.016 + Math.random() * 0.01,
+              col: Math.random() < 0.6 ? tierColor : "#fff4cc",
+            });
+          }
+        }
+      }
+
+      // 4) Horizontal Telemetry Streaks
+      if (warpSpeed > 0.3) {
+        ctx.strokeStyle = tierColor;
+        ctx.lineWidth = 1.3;
         for (let i = 0; i < streaks.length; i++) {
           const s = streaks[i];
           s.x -= s.spd * warpSpeed * dt;
-          if (s.x < -s.len) {
-            s.x = 1.05 + Math.random() * 0.2;
-            s.y = Math.random();
-          }
-          ctx.globalAlpha = s.a * Math.min(1, warpSpeed * 0.75);
+          if (s.x < -s.len) { s.x = 1.05 + Math.random() * 0.2; s.y = Math.random(); }
+          ctx.globalAlpha = s.a * 0.65;
           ctx.beginPath();
           ctx.moveTo(s.x * w, s.y * h);
           ctx.lineTo((s.x + s.len) * w, s.y * h);
@@ -813,7 +895,21 @@
         }
       }
 
-      // 2) Crisp Embers & Impact Sparks
+      // 5) Shockwaves
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.r += 22 * dt;
+        sw.alpha -= 0.03 * dt;
+        if (sw.alpha <= 0) { shockwaves.splice(i, 1); continue; }
+        ctx.strokeStyle = tierColor;
+        ctx.globalAlpha = sw.alpha;
+        ctx.lineWidth = sw.lw;
+        ctx.beginPath();
+        ctx.arc(cx, cy, sw.r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 6) Crisp Embers & Pyro Sparks
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.x += p.vx * dt;
@@ -826,7 +922,7 @@
         ctx.fillRect(p.x - p.r * 0.5, p.y - p.r * 0.5, p.r, p.r);
       }
 
-      // 3) Lightweight Metallic Confetti
+      // 7) Lightweight Metallic Confetti
       for (let i = confetti.length - 1; i >= 0; i--) {
         const cf = confetti[i];
         cf.x += cf.vx * dt;
@@ -845,7 +941,7 @@
         ctx.restore();
       }
 
-      // 4) Spinning Coins (used by Transfer Market Sale animation)
+      // 8) Spinning Coins (Transfer Market Sale)
       for (let i = coins.length - 1; i >= 0; i--) {
         const cn = coins[i];
         cn.x += cn.vx * dt;
@@ -874,6 +970,7 @@
       burst,
       setColor: (c) => { tierColor = c; },
       setWarp: (v) => { warpSpeed = v; },
+      setPyro: (v) => { pyroActive = Boolean(v); },
       spawnCoinShower,
     };
   }
@@ -923,6 +1020,7 @@
       <div class="f1wk-theater tier-${starKey}" id="wk-theater" style="--wk-col:${beamHex};">
         <div class="f1wk-bg-grid"></div>
         <div class="f1wk-bg-radial" id="wk-bg-radial"></div>
+        ${isRareOrHigher ? `<div class="wk-door left" id="wk-door-l"></div><div class="wk-door right" id="wk-door-r"></div>` : ""}
         <canvas class="wk-fx-canvas" id="wk-fx-canvas"></canvas>
         <div class="f1wk-wipe" id="wk-wipe"></div>
         <div class="f1wk-flash" id="wk-flash"></div>
@@ -971,6 +1069,12 @@
       wp.classList.remove("run");
       requestAnimationFrame(() => wp.classList.add("run"));
     };
+    const openDoors = () => {
+      const dl = document.getElementById("wk-door-l");
+      const dr = document.getElementById("wk-door-r");
+      if (dl) dl.classList.add("open");
+      if (dr) dr.classList.add("open");
+    };
     const setLamp = (i, cls) => {
       const lp = document.querySelector(`#wk-f1-lights [data-lamp="${i}"]`);
       if (lp) lp.className = `f1wk-lamp ${cls}`;
@@ -991,10 +1095,14 @@
     const showFinalCards = () => {
       walkoutTimers.forEach((t) => clearTimeout(t));
       walkoutTimers = [];
+      const oldGate = document.getElementById("wk-goat-gate");
+      if (oldGate) oldGate.remove();
+      openDoors();
       lightsOut();
       fx.setColor(beamHex);
       fx.setWarp(0.28);
-      fx.burst(isFullWalkout ? 75 : 35, isFullWalkout ? 1.25 : 0.85, isRareOrHigher);
+      fx.setPyro(false);
+      fx.burst(isFullWalkout ? 85 : 35, isFullWalkout ? 1.25 : 0.85, isRareOrHigher);
       triggerFlash();
       if (sfx) {
         if (isGoat && sfx.goatThunder) sfx.goatThunder();
@@ -1161,6 +1269,7 @@
       const wHero = wCard.tier === "hero";
       const wKey = wGoat ? "goat" : wCard.tier;
       const wHex = tierColors[wKey] || "#38bdf8";
+      const modelImg = getWalkoutModelPath(wCard);
       const span = wCard.yrs.length ? `${wCard.yrs[0]}–${wCard.yrs[wCard.yrs.length - 1]}` : "";
       const qObj = getDriverQuote(wCard);
       const legLore = wIcon ? getLegendLore(wCard) : null;
@@ -1174,12 +1283,15 @@
       }
       fx.setColor(wHex);
       fx.setWarp(wGoat ? 2.2 : wIcon ? 1.8 : 1.4);
+      fx.setPyro(false);
 
       const renderFinalHeroStage = () => {
         if (theaterEl) theaterEl.style.setProperty("--wk-col", wCard.color || wHex);
         fx.setColor(wCard.color || wHex);
-        fx.setWarp(0.45);
-        fx.burst(wGoat ? 90 : wIcon ? 75 : 55, 1.35, true);
+        fx.setWarp(0.55);
+        fx.setPyro(wHero || wIcon || wGoat);
+        openDoors();
+        fx.burst(wGoat ? 105 : wIcon ? 85 : 55, 1.35, true);
         triggerFlash();
         triggerWipe();
         if (sfx) {
@@ -1209,6 +1321,10 @@
               </div>
               ${legLore ? `<div class="f1wk-lore-bar">ARCHIVE: ${esc(legLore.moment)}</div>` : ""}
             </div>
+            <div class="f1wk-pedestal">
+              <div class="f1wk-pedestal-disc"></div>
+              <img src="${modelImg}" class="f1wk-driver-model" alt="${esc(wCard.n)} 3D Walkout" onerror="this.style.display='none';" />
+            </div>
             <div class="f1wk-reveal-card" id="wk-hero-card-slot">
               ${renderCardHtml(wCard, { flip: true })}
             </div>
@@ -1218,7 +1334,7 @@
         setStatus(`${esc(wCard.n.toUpperCase())} • ${wCard.baseOvr} OVR ${esc(tierNames[wKey])}`);
       };
 
-      // RARE: Clean 2-beat F1 broadcast reveal (Nationality -> Constructor/OVR -> Stage)
+      // RARE: Clean 2-beat F1 broadcast reveal (Nationality -> Constructor/OVR -> Doors Open + 3D Driver)
       if (!wHero && !wIcon && !wGoat) {
         triggerWipe();
         setStage(`
@@ -1250,12 +1366,11 @@
 
         walkoutTimers.push(setTimeout(() => {
           playWalkoutStep(idx + 1);
-        }, 3900));
+        }, 4100));
         return;
       }
 
-      // HERO / ICON / 97+ GOAT: FULL-SCREEN KINETIC QUOTE -> TELEMETRY CUTS -> BROADCAST WALKOUT STAGE!
-      // BEAT 1: FULL-SCREEN ICONIC DRIVER QUOTE
+      // HERO / ICON / 97+ GOAT: FULL-SCREEN QUOTE -> TELEMETRY CUTS -> (GOAT GOLDEN VAULT GATE) -> BLAST DOORS OPEN + 3D WALKOUT!
       triggerWipe();
       setStage(`
         <div class="f1wk-quote-screen ${wGoat ? "is-goat" : wIcon ? "is-icon" : "is-hero"}">
@@ -1297,19 +1412,93 @@
             <div class="f1wk-beat-sub">${esc(tierNames[wKey])}</div>
           </div>
         `);
-        setStatus("DRIVER WALKING OUT...");
+        setStatus(wGoat ? "SEALING IMMORTAL VAULT..." : "BLAST DOORS OPENING...");
         fx.burst(75, 1.3, false);
         if (sfx && sfx.slamHit) sfx.slamHit();
       }, wGoat ? 3100 : 2650));
 
-      // BEAT 4: FULLSCREEN F1 BROADCAST WALKOUT STAGE
-      walkoutTimers.push(setTimeout(() => {
-        renderFinalHeroStage();
-      }, wGoat ? 4050 : 3500));
+      if (wGoat) {
+        // SPECIAL 97+ GOAT: GOLDEN VAULT GATE + TURNING 24K MASTER KEY!
+        walkoutTimers.push(setTimeout(() => {
+          if (theaterEl) theaterEl.style.setProperty("--wk-col", "#f5d061");
+          fx.setColor("#f5d061");
+          fx.setWarp(0.9);
+          openDoors();
+          triggerFlash();
+          setStatus("INSERTING 24K MASTER KEY...");
 
-      walkoutTimers.push(setTimeout(() => {
-        playWalkoutStep(idx + 1);
-      }, wGoat ? 7400 : wIcon ? 6400 : 5700));
+          const existingGate = document.getElementById("wk-goat-gate");
+          if (existingGate) existingGate.remove();
+          if (theaterEl) {
+            theaterEl.insertAdjacentHTML("beforeend", `
+              <div class="wk-goat-gate-layer" id="wk-goat-gate">
+                <div class="wk-goat-gate-seam"></div>
+                <div class="wk-gate-leaf left"><div class="wk-gate-bars"><div class="wk-gate-bar"></div><div class="wk-gate-bar"></div><div class="wk-gate-bar"></div><div class="wk-gate-bar"></div></div></div>
+                <div class="wk-gate-leaf right"><div class="wk-gate-bars"><div class="wk-gate-bar"></div><div class="wk-gate-bar"></div><div class="wk-gate-bar"></div><div class="wk-gate-bar"></div></div></div>
+                <div class="wk-gate-lock-hub">
+                  <div class="wk-gate-lock-ring"></div>
+                  <div class="wk-gate-keyhole"></div>
+                  <svg class="wk-goat-key" viewBox="0 0 120 120" aria-hidden="true">
+                    <defs><linearGradient id="goatKeyGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff8d6"/><stop offset="45%" stop-color="#f5d061"/><stop offset="100%" stop-color="#b8770c"/></linearGradient></defs>
+                    <circle cx="60" cy="34" r="21" fill="none" stroke="url(#goatKeyGold)" stroke-width="8"/>
+                    <circle cx="60" cy="34" r="9" fill="none" stroke="#fff3b0" stroke-width="2.5"/>
+                    <path d="M46,16 L53,8 L60,15 L67,8 L74,16" fill="none" stroke="#ffe58f" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    <rect x="55" y="53" width="10" height="54" rx="4" fill="url(#goatKeyGold)"/>
+                    <rect x="65" y="76" width="14" height="7" rx="2" fill="url(#goatKeyGold)"/>
+                    <rect x="65" y="90" width="19" height="8" rx="2" fill="url(#goatKeyGold)"/>
+                  </svg>
+                  <div class="wk-gate-caption" id="wk-gate-caption">RATTLING HALL OF FAME VAULT KEY...</div>
+                </div>
+              </div>
+            `);
+          }
+          if (sfx && sfx.keyRattle) sfx.keyRattle();
+          fx.burst(65, 1.2, true);
+        }, 3950));
+
+        walkoutTimers.push(setTimeout(() => {
+          const gate = document.getElementById("wk-goat-gate");
+          const cap = document.getElementById("wk-gate-caption");
+          if (gate) gate.classList.add("unlocking");
+          if (cap) cap.textContent = "VAULT UNLOCKED — IMMORTAL GATE OPENING";
+          setStatus("HALL OF FAME VAULT UNLOCKED");
+          triggerFlash();
+          fx.burst(95, 1.4, true);
+          if (sfx && sfx.vaultUnlock) sfx.vaultUnlock();
+        }, 4750));
+
+        walkoutTimers.push(setTimeout(() => {
+          renderFinalHeroStage();
+          const gate = document.getElementById("wk-goat-gate");
+          if (gate) {
+            gate.classList.remove("unlocking");
+            gate.classList.add("opened");
+          }
+        }, 5450));
+
+        walkoutTimers.push(setTimeout(() => {
+          const gate = document.getElementById("wk-goat-gate");
+          if (gate) gate.classList.add("cleared");
+        }, 6250));
+
+        walkoutTimers.push(setTimeout(() => {
+          const gate = document.getElementById("wk-goat-gate");
+          if (gate) gate.remove();
+        }, 6850));
+
+        walkoutTimers.push(setTimeout(() => {
+          playWalkoutStep(idx + 1);
+        }, 9000));
+      } else {
+        // HERO / ICON: Blast doors open + 3D Driver strides onto pedestal!
+        walkoutTimers.push(setTimeout(() => {
+          renderFinalHeroStage();
+        }, 3550));
+
+        walkoutTimers.push(setTimeout(() => {
+          playWalkoutStep(idx + 1);
+        }, wIcon ? 6700 : 5900));
+      }
     };
 
     walkoutTimers.push(setTimeout(() => playWalkoutStep(0), tearAt + 320));
