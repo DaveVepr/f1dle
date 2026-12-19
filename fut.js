@@ -2927,6 +2927,7 @@
       c.laps = -0.008 * i;
     });
     rw.phase = "grid_ready";
+    rw.showBriefing = true;
     rw.quali = null;
     const d1 = rw.cars.find((c) => c.key === "D1");
     const d2 = rw.cars.find((c) => c.key === "D2");
@@ -2970,7 +2971,7 @@
     const momentPhoto = h.photo || circuitPhoto;
     const sortedGrid = rw.cars.slice().sort((a, b) => a.gridPos - b.gridPos);
     const poleCar = sortedGrid[0];
-    const ACT_DURATIONS = [3200, 5600, 5200, 6400]; // Title, Circuit 3D, Action Zone, Starting Grid
+    const ACT_DURATIONS = [3000, 5400, 5000, 6200]; // Title, Circuit 3D, Action Zone, Starting Grid
     let curAct = startAct;
 
     // Preload both real photos immediately so transitions are instant
@@ -2986,16 +2987,10 @@
 
     const closeBroadcast = () => {
       stopBroadcastIntro();
-      F1Music.stopIntro();
       clearOverlayHost();
-      if (poleCar) {
-        pushF1BroadcastPopup({
-          kind: "leader",
-          kicker: "POLE POSITION",
-          title: poleCar.name,
-          sub: poleCar.team,
-          accent: poleCar.color,
-        });
+      if (rw && rw.phase === "grid_ready") {
+        rw.showBriefing = true;
+        renderSeasonTab();
       }
     };
 
