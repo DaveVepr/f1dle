@@ -5764,7 +5764,7 @@
       const startAttr = isD1 ? "data-st1" : "data-st2";
       const pitLaps = [];
       for (let l = 2; l <= Math.max(2, rw.totalLaps - 1); l++) pitLaps.push(l);
-      const drvObj = cards.find((d) => d.n === car.name);
+      const drvObj = allCards.find((d) => d.n === car.name);
       const photoUrl = drvObj?.portrait || "";
       const plannedLap = car.pitQueue ? car.pitLap : null;
 
@@ -5819,7 +5819,7 @@
           <div class="f1br-title-block">
             <div class="f1br-kicker">
               <span class="f1br-logo">${F1_LOGO_SVG}</span>
-              <span>${c.flag} ROUND ${Math.min(20, state.raceIdx + 1)} / 20 • ${esc(c.country.toUpperCase())} • ${rw.level.name.toUpperCase()}</span>
+              <span>${c.flag} ROUND ${Math.min(20, state.raceIdx + 1)} / 20 • ${esc(String(c.country || c.short || "WORLD").toUpperCase())} • ${rw.level.name.toUpperCase()}</span>
             </div>
             <h2 class="f1br-title">${esc(c.name || c.short)}</h2>
             <div class="f1br-sub">${esc(c.short)} • ${rw.isStreet ? "Street Circuit" : "Permanent Autodrome"} • ${esc(rw.weather.label)}</div>
