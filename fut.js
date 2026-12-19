@@ -5769,8 +5769,8 @@
       const startAttr = isD1 ? "data-st1" : "data-st2";
       const pitLaps = [];
       for (let l = 2; l <= Math.max(2, rw.totalLaps - 1); l++) pitLaps.push(l);
-      const drvObj = getDriverByName(car.name);
-      const photoUrl = drvObj ? `assets/drivers/${drvObj.id}.png` : "";
+      const drvObj = cards.find((d) => d.n === car.name);
+      const photoUrl = drvObj?.portrait || "";
       const plannedLap = car.pitQueue ? car.pitLap : null;
 
       return `
