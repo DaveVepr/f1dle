@@ -5,6 +5,7 @@
   const drivers = window.F1_DRIVERS || [];
   const circuits = window.F1_CIRCUITS || [];
   const portraits = window.F1_PORTRAITS || {};
+  const weekend = window.F1Weekend;
   const sfx = window.F1FX ? window.F1FX.sfx : null;
   const addPoints = window.F1FX ? window.F1FX.addPoints : () => {};
   const getTeamColor = window.F1FX ? window.F1FX.getTeamColor : () => "#e10600";
@@ -32,20 +33,24 @@
     return s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   }
 
-  function helmetSvg(name, color) {
-    const initials = name
+  const badgeCache = new Map();
+  function helmetSvg(c) {
+    if (badgeCache.has(c.id)) return badgeCache.get(c.id);
+    const initials = c.n
       .split(" ")
       .map((p) => p[0])
       .join("")
       .slice(0, 2)
       .toUpperCase();
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+    const svg = fullWalkout(c) ? kitArt.helmet(kitArt.get(c)) : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
       <rect width="80" height="80" fill="#181415"/>
-      <circle cx="40" cy="40" r="28" fill="${color}" stroke="#ffffff" stroke-width="2.5"/>
+      <circle cx="40" cy="40" r="28" fill="${c.color}" stroke="#ffffff" stroke-width="2.5"/>
       <path d="M22 34 h36 v11 a18 18 0 0 1 -36 0 z" fill="#111111" opacity="0.88"/>
       <text x="40" y="44" font-family="sans-serif" font-size="11" font-weight="900" fill="#ffffff" text-anchor="middle">${initials}</text>
     </svg>`;
-    return "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg)));
+    const url = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg)));
+    badgeCache.set(c.id, url);
+    return url;
   }
 
   // Curated GOAT ratings so Ayrton Senna is undisputed #1 (99 OVR)
@@ -377,7 +382,7 @@
   function renderCardHtml(c, opts = {}) {
     const isD1 = state.d1 === c.id;
     const isD2 = state.d2 === c.id;
-    const fallback = helmetSvg(c.n, c.color);
+    const fallback = helmetSvg(c);
     const span = c.yrs.length ? `${c.yrs[0]}–${c.yrs[c.yrs.length - 1]}` : "";
     const ovr = c.ovr ?? c.baseOvr;
     let actions = "";
@@ -406,11 +411,11 @@
         <div class="fut-card-hero">
           <div class="fut-ovr-col">
             <span class="fut-ovr">${ovr}</span>
-            <span class="fut-tier-tag">${c.tier.toUpperCase()}</span>
+            <span class="fut-tier-tag">${rarityOf(c).toUpperCase()}</span>
             ${c.boost ? `<span class="fut-train-badge">+${c.boost} OVR</span>` : ""}
           </div>
           <div class="fut-avatar-wrap" style="border-color:${c.color};background-image:url('${fallback}');background-size:cover;">
-            ${c.portrait ? `<img class="fut-avatar-img" src="${esc(c.portrait)}" alt="${esc(c.n)}" onerror="this.style.display='none';" />` : ""}
+            ${c.portrait ? `<img class="fut-avatar-img" loading="lazy" decoding="async" src="${esc(c.portrait)}" alt="${esc(c.n)}" onerror="this.style.display='none';" />` : ""}
           </div>
         </div>
         <div class="fut-card-name">${flagOf(c.nat)}${esc(c.n)}</div>
@@ -539,142 +544,72 @@
   }
 
   // =========================================================
-  // TAB 2: PACK CAFÉ — F1 BROADCAST PACKS & 60FPS WALKOUT ENGINE
+  // TAB 2: PACK CAFÉ — F1 BROADCAST PACKS & WALKOUT ENGINE
   // =========================================================
+  // Weights are percentages for each of the three slots. The shop and the
+  // draw share this table so the odds displayed always match the pack.
   const PACKS = [
-    {
-      id: "bronze",
-      tier: "bronze",
-      tag: "ENTRY TIER",
-      name: "Bronze Starter Pack",
-      art: "assets/pack_bronze.jpg",
-      price: 250,
-      odds: [
-        { label: "Bronze", pct: "88%" },
-        { label: "Silver", pct: "11%" },
-        { label: "Rare", pct: "1%" },
-      ],
-    },
-    {
-      id: "silver",
-      tier: "silver",
-      tag: "PADDOCK TIER",
-      name: "Silver GP Pack",
-      art: "assets/pack_silver.jpg",
-      price: 750,
-      odds: [
-        { label: "Bronze", pct: "55%" },
-        { label: "Silver", pct: "38%" },
-        { label: "Rare", pct: "6.5%" },
-        { label: "Hero", pct: "0.5%" },
-      ],
-    },
-    {
-      id: "gold",
-      tier: "rare",
-      tag: "ELITE TIER",
-      name: "Gold Elite Pack",
-      art: "assets/pack_gold.jpg",
-      price: 2200,
-      odds: [
-        { label: "Rare+", pct: "72%" },
-        { label: "Hero", pct: "25%" },
-        { label: "Icon", pct: "3%" },
-      ],
-    },
-    {
-      id: "icon",
-      tier: "icon",
-      tag: "HALL OF FAME",
-      name: "ICON Legend Pack",
-      art: "assets/pack_icon.jpg",
-      price: 12000,
-      odds: [
-        { label: "Rare", pct: "55%" },
-        { label: "Hero", pct: "65% Slot 1" },
-        { label: "F1 ICON", pct: "35% Slot 1" },
-      ],
-    },
+    { id: "bronze", tag: "Entry tier", name: "Bronze Starter", price: 250,
+      slots: Array(3).fill({ bronze: 88, silver: 11, rare: 1 }) },
+    { id: "silver", tag: "Paddock tier", name: "Silver GP", price: 750,
+      slots: Array(3).fill({ bronze: 55, silver: 38, rare: 6.5, hero: 0.5 }) },
+    { id: "gold", tag: "Elite tier", name: "Gold Elite", price: 2200,
+      slots: [{ rare: 72, hero: 25, icon: 3 }, ...Array(2).fill({ silver: 38, rare: 53, hero: 8, icon: 1 })] },
+    { id: "icon", tag: "Hall of Fame", name: "ICON Legend", price: 12000,
+      slots: [{ hero: 65, icon: 35 }, { rare: 55, hero: 37, icon: 8 }, { rare: 65, hero: 30, icon: 5 }] },
   ];
-
-  // Iconic real-world F1 driver radio calls & quotes for Hero / Icon / GOAT walkouts
-  const DRIVER_QUOTES = {
-    verstappen: { quote: "SIMPLY LOVELY.", ctx: "TEAM RADIO" },
-    senna: { quote: "IF YOU NO LONGER GO FOR A GAP THAT EXISTS, YOU ARE NO LONGER A RACING DRIVER.", ctx: "1990 ARCHIVE" },
-    hamilton: { quote: "STILL WE RISE.", ctx: "SEVEN-TIME CHAMPION" },
-    schumacher: { quote: "I HAVE ALWAYS BELIEVED THAT YOU SHOULD NEVER, EVER GIVE UP.", ctx: "MARANELLO ARCHIVE" },
-    alonso: { quote: "ALL THE TIME YOU HAVE TO LEAVE A SPACE.", ctx: "TEAM RADIO" },
-    raikkonen: { quote: "LEAVE ME ALONE, I KNOW WHAT I'M DOING.", ctx: "ABU DHABI 2012" },
-    vettel: { quote: "DU BIST WELTMEISTER!", ctx: "ABU DHABI 2010" },
-    leclerc: { quote: "MONACO, WE DID IT!", ctx: "MONTE CARLO 2024" },
-    norris: { quote: "IT'S FRIDAY THEN!", ctx: "TEAM RADIO" },
-    sainz: { quote: "SMOOTH OPERATOR.", ctx: "TEAM RADIO" },
-    ricciardo: { quote: "I NEVER LEFT.", ctx: "MONZA 2021" },
-    lauda: { quote: "A WISE MAN CAN LEARN MORE FROM HIS ENEMIES THAN A FOOL FROM HIS FRIENDS.", ctx: "F1 ARCHIVE" },
-    prost: { quote: "WHEN YOU ARE IN FRONT, YOU DRIVE AS SLOWLY AS POSSIBLE TO WIN.", ctx: "LE PROFESSEUR" },
-    hakkinen: { quote: "I OVERTOOK THE MICHAEL.", ctx: "SPA 2000" },
-    fangio: { quote: "YOU MUST ALWAYS STRIVE TO BE THE BEST, NEVER BELIEVE THAT YOU ARE.", ctx: "EL MAESTRO" },
-    clark: { quote: "I JUST DRIVE THE CAR AS FAST AS IT WILL GO.", ctx: "LOTUS ARCHIVE" },
-    stewart: { quote: "IT TAKES TOTAL PRECISION TO CONTROL A RACING CAR AT THE LIMIT.", ctx: "THREE-TIME CHAMPION" },
-    mansell: { quote: "NEVER GIVE UP. NEVER SURRENDER.", ctx: "IL LEONE" },
-    button: { quote: "WE ARE WORLD CHAMPIONS!", ctx: "INTERLAGOS 2009" },
-    rosberg: { quote: "FOR SURE, WE DID IT.", ctx: "ABU DHABI 2016" },
-    bottas: { quote: "TO WHOM IT MAY CONCERN...", ctx: "MELBOURNE 2019" },
-    russell: { quote: "BLIMEY.", ctx: "TEAM RADIO" },
-    piastri: { quote: "ICE COLD UNDER PRESSURE.", ctx: "MCLAREN RADIO" },
-    perez: { quote: "NEVER GIVE UP.", ctx: "MINISTER OF DEFENCE" },
-    gasly: { quote: "OH MY GOD! WE DID IT AGAIN!", ctx: "MONZA 2020" },
-    webber: { quote: "NOT BAD FOR A NUMBER TWO DRIVER.", ctx: "SILVERSTONE 2010" },
-    andretti: { quote: "IF EVERYTHING SEEMS UNDER CONTROL, YOU'RE NOT GOING FAST ENOUGH.", ctx: "1978 CHAMPION" },
-    hunt: { quote: "FLAT OUT FROM LIGHTS TO FLAG.", ctx: "1976 CHAMPION" },
-    moss: { quote: "TO ACHIEVE ANYTHING IN THIS GAME, YOU MUST DABBLE ON THE BOUNDARY OF DISASTER.", ctx: "F1 ARCHIVE" },
-    piquet: { quote: "WINNING IS THE ONLY THING THAT MATTERS.", ctx: "THREE-TIME CHAMPION" },
-    fittipaldi: { quote: "SPEED IS NOTHING WITHOUT CONTROL.", ctx: "TWO-TIME CHAMPION" },
-    barrichello: { quote: "HEART OF A CHAMPION.", ctx: "HOCKENHEIM 2000" },
-    massa: { quote: "FOR THE PEOPLE OF INTERLAGOS.", ctx: "SAO PAULO 2006" },
-    hill: { quote: "I'VE GOT A LUMP IN MY THROAT.", ctx: "SUZUKA 1996" },
-    villeneuve: { quote: "IF I CANNOT WIN, I WILL DRIVE SIDEWAYS TRYING.", ctx: "F1 ARCHIVE" },
+  const kitArt = window.F1Kits;
+  const liteKey = "f1_fut_lite";
+  const liteToggle = document.getElementById("fut-lite");
+  let lowFx = localStorage.getItem(liteKey) === "on";
+  const setEffects = () => {
+    liteToggle.checked = lowFx;
+    packModal.classList.toggle("fut-lite", lowFx);
+    contentEl.classList.toggle("fut-lite", lowFx);
+    document.getElementById("rw-radio-host").classList.toggle("fut-lite", lowFx);
   };
-
-  function getDriverQuote(card) {
-    if (!card) return { quote: "LIGHTS OUT AND AWAY WE GO.", ctx: "FORMULA 1" };
-    const lowName = norm(card.n);
-    const lowId = norm(card.id || "");
-    for (const [k, v] of Object.entries(DRIVER_QUOTES)) {
-      if (lowId.includes(k) || lowName.includes(k)) return v;
+  setEffects();
+  liteToggle.onchange = () => {
+    lowFx = liteToggle.checked;
+    localStorage.setItem(liteKey, lowFx ? "on" : "off");
+    setEffects();
+    if (radar && radar.canvas.isConnected) {
+      radar.resize = true;
+      drawRadarCanvas(performance.now());
     }
-    if (card.wdc >= 3) return { quote: `${card.wdc}× FORMULA 1 WORLD CHAMPION.`, ctx: "HALL OF FAME" };
-    if (card.wdc >= 1) return { quote: "WORLD CHAMPION. BUILT FOR THE TOP STEP.", ctx: "CHAMPIONSHIP ARCHIVE" };
-    if (card.w >= 10) return { quote: `${card.w} GRAND PRIX VICTORIES ON THE LIMIT.`, ctx: "RACE WINNER" };
-    if (card.w >= 1) return { quote: "FIRST TO THE CHEQUERED FLAG.", ctx: "GRAND PRIX WINNER" };
-    return { quote: "EVERY THOUSANDTH OF A SECOND COUNTS.", ctx: "PADDOCK HERO" };
-  }
+  };
+  const tiers = {
+    bronze: { label: "Bronze", color: "#f6ab76", power: 0.3 },
+    silver: { label: "Silver", color: "#c7daee", power: 0.45 },
+    rare:   { label: "Rare",   color: "#53ceff", power: 0.7 },
+    hero:   { label: "Hero",   color: "#ca8cff", power: 0.96 },
+    icon:   { label: "Icon",   color: "#ffeaac", power: 1.16 },
+    goat:   { label: "GOAT",   color: "#ffcf57", power: 1.4 },
+  };
+  const ratingOf = c => c.ovr ?? c.baseOvr;
+  const rarityOf = c => c.baseOvr >= 97 ? "goat" : c.tier;
+  const fullWalkout = c => c.tier === "icon" || c.tier === "hero";
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const pools = Object.fromEntries(Object.keys(tiers).map(t => [t, allCards.filter(c => c.tier === t)]));
+  const pickOne = list => list[Math.floor(Math.random() * list.length)];
 
   let walkoutTimers = [];
-  let walkoutRaf = null;
+  let releaseCanvas = null;
+  let releaseSequence = null;
 
   function clearWalkoutTimers() {
-    walkoutTimers.forEach((t) => clearTimeout(t));
+    walkoutTimers.forEach(clearTimeout);
     walkoutTimers = [];
-    if (walkoutRaf) {
-      cancelAnimationFrame(walkoutRaf);
-      walkoutRaf = null;
-    }
-  }
-
-  // Helper: pick the crisp alpha-transparent 3D F1 driver cutout model per tier
-  function getWalkoutModelPath(card) {
-    if (!card) return "assets/driver_rare.png";
-    if (card.baseOvr >= 97) return "assets/driver_goat.png";
-    if (card.tier === "icon") return "assets/driver_icon.png";
-    if (card.tier === "hero") return "assets/driver_hero.png";
-    return "assets/driver_rare.png";
+    releaseSequence?.();
+    releaseSequence = null;
+    releaseCanvas?.();
+    releaseCanvas = null;
   }
 
   // Interactive 3D holographic mouse-tilt + dynamic specular glare for all FUT cards
   function bindHoloTilt(root) {
-    if (!root) return;
-    root.querySelectorAll(".fut-card").forEach((card) => {
+    if (!root || lowFx || reducedMotion.matches || !window.matchMedia("(any-hover: hover)").matches) return;
+    root.querySelectorAll(".fut-card, .wk-ticket").forEach((card) => {
       if (card.dataset.holoBound) return;
       card.dataset.holoBound = "1";
       let glare = card.querySelector(".fut-card-glare");
@@ -700,17 +635,41 @@
     });
   }
 
-  // Ultra-lightweight 60 FPS GPU-friendly Canvas FX (ZERO shadowBlur, ZERO per-frame gradients!)
+  // One bounded, transparent particle layer per modal. Use CSS pixels for
+  // motion even when the backing buffer is downscaled on large screens.
   function startWalkoutCanvas(canvas, initialColor, intensity = 1, mode = "tunnel") {
-    if (!canvas) return { burst: () => {}, setColor: () => {}, setWarp: () => {}, spawnCoinShower: () => {} };
+    const noop = () => {};
+    const idle = { burst: noop, setColor: noop, setWarp: noop, setPyro: noop, spawnCoinShower: noop,
+      setPower: noop, setRain: noop, setPaused: noop, settle: noop };
+    if (!canvas || lowFx || reducedMotion.matches) return idle;
+    const ctx = canvas.getContext("2d", { alpha: true });
+    if (!ctx) return idle;
+
+    const lite = window.innerWidth < 650 || navigator.hardwareConcurrency <= 4 ||
+      innerWidth * innerHeight * devicePixelRatio ** 2 >= 3000000;
+    const budget = lite ? 440000 : 810000;
+    let width, height, raf, paused = false, rain = false, settling = false;
     const syncSize = () => {
-      const r = canvas.getBoundingClientRect();
-      const dpr = Math.min(1.25, window.devicePixelRatio || 1);
-      canvas.width = Math.max(640, Math.round((r.width || window.innerWidth) * dpr));
-      canvas.height = Math.max(360, Math.round((r.height || window.innerHeight) * dpr));
+      width = canvas.clientWidth || innerWidth;
+      height = canvas.clientHeight || innerHeight;
+      const scale = Math.min(1.25, devicePixelRatio || 1, Math.sqrt(budget / (width * height)));
+      const nextWidth = Math.round(width * scale), nextHeight = Math.round(height * scale);
+      if (nextWidth !== canvas.width || nextHeight !== canvas.height) {
+        canvas.width = nextWidth;
+        canvas.height = nextHeight;
+      }
+      ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     };
     syncSize();
-    const ctx = canvas.getContext("2d", { alpha: true });
+    const observer = new ResizeObserver(syncSize);
+    observer.observe(canvas);
+    const stop = () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+      ctx.clearRect(0, 0, width, height);
+      releaseCanvas = null;
+    };
+    releaseCanvas = stop;
 
     let tierColor = initialColor || "#f5d061";
     let warpSpeed = mode === "tunnel" ? 1.0 : 0;
@@ -719,8 +678,9 @@
     const confetti = [];
     const shockwaves = [];
     const coins = [];
+    const drops = Array.from({ length: lite ? 38 : 96 }, () => ({ x: Math.random(), y: Math.random(), speed: Math.random() * 16 + 12 }));
     const tunnelRings = Array.from({ length: 12 }, (_, i) => ({ z: (i + 1) / 12 }));
-    const streaks = Array.from({ length: 22 }, () => ({
+    const streaks = Array.from({ length: lite ? 12 : 20 }, () => ({
       x: Math.random(),
       y: Math.random(),
       len: 0.04 + Math.random() * 0.1,
@@ -728,10 +688,17 @@
       a: 0.12 + Math.random() * 0.28,
     }));
 
+    // The animation frame loop can sleep while the archive text is on screen.
+    const wake = () => {
+      if (paused || raf != null) return;
+      lastTs = performance.now();
+      raf = requestAnimationFrame(frame);
+    };
     const burst = (count, speedMul = 1, withConfetti = false) => {
-      const cx = canvas.width * 0.5;
-      const cy = canvas.height * 0.48;
-      const cap = Math.min(90, Math.round(count * Math.max(0.45, Math.min(1.3, intensity))));
+      wake();
+      const cx = width * 0.5;
+      const cy = height * 0.48;
+      const cap = Math.min((lite ? 60 : 110) - particles.length, lite ? 38 : 65, Math.round(count * Math.max(0.45, Math.min(1.3, intensity))));
       for (let i = 0; i < cap; i++) {
         const ang = Math.random() * Math.PI * 2;
         const spd = (3.4 + Math.random() * 11.5) * speedMul;
@@ -748,13 +715,13 @@
       }
       shockwaves.push({ r: 18, alpha: 0.85, lw: intensity >= 1.3 ? 5 : 3.5 });
       if (withConfetti) {
-        const cols = [tierColor, "#ffffff", "#f5d061", "#e10600"];
-        const cCap = Math.min(60, Math.round(44 * Math.max(0.7, Math.min(1.3, intensity))));
+        const cols = [tierColor, "#ffffff", tierColor, "#ffe8a0"];
+        const cCap = Math.min(lite ? 25 : 55, Math.round(44 * Math.max(0.7, Math.min(1.3, intensity))));
         for (let i = 0; i < cCap; i++) {
           const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.0;
           const spd = (4.5 + Math.random() * 10) * speedMul;
           confetti.push({
-            x: cx + (Math.random() - 0.5) * (canvas.width * 0.44),
+            x: cx + (Math.random() - 0.5) * (width * 0.44),
             y: cy + (Math.random() - 0.5) * 65,
             vx: Math.cos(ang) * spd,
             vy: Math.sin(ang) * spd - 2.3,
@@ -772,9 +739,10 @@
     };
 
     const spawnCoinShower = (count = 75) => {
-      const cx = canvas.width * 0.5;
-      const cy = canvas.height * 0.52;
-      for (let i = 0; i < Math.min(80, count); i++) {
+      wake();
+      const cx = width * 0.5;
+      const cy = height * 0.52;
+      for (let i = 0; i < Math.min(lite ? 36 : 80, count); i++) {
         const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.1;
         const spd = 4.5 + Math.random() * 10;
         coins.push({
@@ -793,17 +761,22 @@
     let lastTs = performance.now();
     let tick = 0;
     function frame(nowTs) {
-      const dt = Math.min(2.2, Math.max(0.5, (nowTs - lastTs) / 16.67));
+      if (!canvas.isConnected) { stop(); return; }
+      if (nowTs - lastTs < (lite ? 30 : 15)) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      const dt = Math.min(4, (nowTs - lastTs) / 16.67);
       lastTs = nowTs;
       tick += 0.016 * dt;
-      const w = canvas.width;
-      const h = canvas.height;
+      const w = width;
+      const h = height;
       const cx = w * 0.5;
       const cy = h * 0.47;
       ctx.clearRect(0, 0, w, h);
 
       // 1) 60 FPS 3D Perspective F1 Tunnel Ribs + Runway Floor Lines
-      if (warpSpeed > 0.02) {
+      if (mode === "tunnel" && warpSpeed > 0.02) {
         ctx.strokeStyle = tierColor;
         for (let i = 0; i < tunnelRings.length; i++) {
           const ring = tunnelRings[i];
@@ -860,20 +833,36 @@
         }
       }
 
-      // 3) Twin Floor Pyrotechnic Spark Fountains during Walkout Reveal
-      if (pyroActive && intensity >= 0.95) {
+      // Rain under the floodlights for the Interlagos special edition.
+      if (rain) {
+        ctx.globalAlpha = 0.35;
+        ctx.lineWidth = 0.9;
+        ctx.strokeStyle = "#d6ebff";
+        ctx.beginPath();
+        for (const drop of drops) {
+          drop.y = (drop.y + dt * drop.speed / h) % 1;
+          const x = (drop.x * (w + 130) - drop.y * 130);
+          const y = drop.y * h;
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - 3, y + drop.speed);
+        }
+        ctx.stroke();
+      }
+
+      // Pyro jets flank the presentation platform. Streaks follow velocity.
+      if (pyroActive && particles.length < (lite ? 60 : 110)) {
+        const rate = Math.round(intensity * (lite ? 1 : 2));
         for (let side = -1; side <= 1; side += 2) {
-          if (Math.random() < 0.75) {
-            const fx = cx + side * (w * 0.26);
+          for (let n = 0; n < rate; n++) {
             particles.push({
-              x: fx + (Math.random() - 0.5) * 14,
-              y: h - 10,
-              vx: side * (0.4 + Math.random() * 1.6) + (Math.random() - 0.5) * 2.0,
-              vy: -(6.8 + Math.random() * 7.2),
-              r: 2 + Math.random() * 2.2,
-              life: 1,
-              decay: 0.016 + Math.random() * 0.01,
-              col: Math.random() < 0.6 ? tierColor : "#fff4cc",
+              x: cx + side * (w * (w < 700 ? 0.42 : 0.165)),
+              y: h * 0.89,
+              vx: side * (0.25 + Math.random() * 3.8),
+              vy: -(3 + Math.random() * 12) * Math.min(1.2, h / 750),
+              r: 0.65 + Math.random() * 1.45,
+              life: 1, jet: true,
+              decay: 0.018 + Math.random() * 0.02,
+              col: Math.random() < 0.6 ? tierColor : "#fff8d8",
             });
           }
         }
@@ -909,7 +898,8 @@
         ctx.stroke();
       }
 
-      // 6) Crisp Embers & Pyro Sparks
+      // Batch the two jet colours into one stroke each.
+      const jets = [null, null];
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.x += p.vx * dt;
@@ -919,7 +909,18 @@
         if (p.life <= 0) { particles.splice(i, 1); continue; }
         ctx.globalAlpha = p.life;
         ctx.fillStyle = p.col;
-        ctx.fillRect(p.x - p.r * 0.5, p.y - p.r * 0.5, p.r, p.r);
+        if (p.jet) {
+          const path = jets[p.col === tierColor ? 0 : 1] ??= new Path2D();
+          path.moveTo(p.x, p.y);
+          path.lineTo(p.x - p.vx * 1.4 * p.life, p.y - p.vy * 1.4 * p.life);
+        } else ctx.fillRect(p.x, p.y, p.r, p.r);
+      }
+
+      for (let j = 0; j < 2; j++) if (jets[j]) {
+        ctx.globalAlpha = .8;
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = j ? "#fff8d8" : tierColor;
+        ctx.stroke(jets[j]);
       }
 
       // 7) Lightweight Metallic Confetti
@@ -927,10 +928,10 @@
         const cf = confetti[i];
         cf.x += cf.vx * dt;
         cf.y += cf.vy * dt;
-        cf.vy += 0.12 * dt;
-        cf.vx *= 0.988;
+        cf.vy += 0.24 * dt;
+        cf.vx *= Math.pow(0.988, dt);
         cf.rot += cf.vrot * dt;
-        cf.life -= 0.008 * dt;
+        cf.life -= 0.009 * dt;
         if (cf.life <= 0 || cf.y > h + 24) { confetti.splice(i, 1); continue; }
         ctx.save();
         ctx.globalAlpha = Math.min(1, cf.life * 1.3);
@@ -962,16 +963,28 @@
       }
 
       ctx.globalAlpha = 1;
-      walkoutRaf = requestAnimationFrame(frame);
+      if (!particles.length && !shockwaves.length && !confetti.length && !coins.length) {
+        if (settling) { stop(); return; }
+        if (!warpSpeed && !pyroActive && !rain) { raf = null; return; }
+      }
+      raf = requestAnimationFrame(frame);
     }
 
-    walkoutRaf = requestAnimationFrame(frame);
+    raf = requestAnimationFrame(frame);
     return {
-      burst,
-      setColor: (c) => { tierColor = c; },
-      setWarp: (v) => { warpSpeed = v; },
-      setPyro: (v) => { pyroActive = Boolean(v); },
-      spawnCoinShower,
+      burst, spawnCoinShower,
+      setColor: color => { tierColor = color; },
+      setWarp: speed => { warpSpeed = speed; if (speed) wake(); },
+      setPower: power => { intensity = power; },
+      setPyro: on => { pyroActive = on; if (on) wake(); },
+      setRain: on => { rain = on; if (on) wake(); },
+      setPaused: value => {
+        if (paused === value) return;
+        paused = value;
+        if (paused) { cancelAnimationFrame(raf); raf = null; }
+        else wake();
+      },
+      settle: () => { settling = true; warpSpeed = 0; pyroActive = rain = false; },
     };
   }
 
@@ -979,673 +992,477 @@
     clearWalkoutTimers();
     packModal.classList.add("hidden");
     packModal.classList.remove("cinema-fullscreen");
-    walkoutCard.classList.remove("cinema-mode");
+    walkoutCard.classList.remove("cinema-mode", "signing-mode");
+    walkoutCard.style.removeProperty("border-color");
+    walkoutCard.replaceChildren();
   }
 
-  function openWalkoutTheater(packMeta, pulls, dupCoins, isPreview = false, dupSet = new Set()) {
+  function packArt(pack) {
+    return `<span aria-hidden="true" class="wk-foil pack-${pack.id}">
+      <span class="wk-foil-half"></span><span class="wk-foil-half"></span>
+    </span>`;
+  }
+
+  function presentation(c) {
+    const rarity = rarityOf(c);
+    const tier = tiers[rarity];
+    const ovr = ratingOf(c);
+    const boost = c.boost || 0;
+    // Training can unlock the extra lighting without changing the card pool,
+    // rarity, price, or rewards. The 99 Senna edition keeps its own rain effect.
+    const kit = kitArt.get(c);
+    const elite = ovr >= 90;
+    const gold = ovr >= 97;
+    const power = tier.power + (ovr - 60) * 0.004 + boost * 0.075;
+    const color = gold ? tiers.goat.color : tier.color;
+    return { rarity, tier, kit, ovr, boost, elite, gold, power, color };
+  }
+
+  function ticketHtml(c) {
+    const { rarity, tier, kit, ovr, boost, color } = presentation(c);
+    return `<div class="wk-ticket wk-${rarity}" style="--metal:${color};--paint:${kit.suit[1]}">
+      <div class="wk-ticket-inset">
+        <div class="wk-ticket-hatching"></div>
+        <div class="wk-ticket-rating"><b>${ovr}</b>${tier.label}${kitArt.flag(c.nat)}</div>
+        <div class="wk-ticket-crest">${kitArt.helmet(kit)}</div>
+        <div class="wk-ticket-name ${c.n.length > 22 ? "is-extra-long" : c.n.length > 15 ? "is-long" : ""}">${esc(c.n)}</div>
+        <div class="wk-ticket-team">${esc(kit.team)}${boost ? ` · +${boost} SIM` : ""}</div>
+        <div class="wk-ticket-stats">${Object.entries(c.stats).map(([k, v]) =>
+          `<span><b>${v}</b>${k}</span>`).join("")}</div>
+        <div class="wk-ticket-code">${esc(kit.code)} &nbsp; / &nbsp; ${c.yrs[0]}–${c.yrs[c.yrs.length - 1]}</div>
+      </div>
+    </div>`;
+  }
+
+  function circuitTrace(kit) {
+    const track = circuits.find(t => t.id === kit.track);
+    if (!track?.svgPath) return "";
+    return `<svg class="wk-trace" viewBox="0 0 1000 1000" aria-hidden="true">
+      <path d="${esc(track.svgPath)}" pathLength="1"/>
+      <path d="${esc(track.svgPath)}" pathLength="1"/>
+    </svg>`;
+  }
+
+  function driverStage(c, look) {
+    const { kit, tier, ovr, boost, gold } = look;
+    const parts = c.n.split(" ");
+    const surname = parts.pop();
+    const titles = Math.min(7, c.wdc);
+    const year = c.yrs[0] + " – " + c.yrs[c.yrs.length - 1];
+    return `<div class="wk-podium">
+      <div class="wk-podium-bio">
+        <div class="wk-edition">${tier.label} <span></span> ${ovr} OVR ${boost ? `<em>+${boost} SIM</em>` : ""}</div>
+        <h2 class="wk-podium-name" style="--letters:${Math.max(surname.length, 6)}">
+          <small>${esc(parts.join(" "))}</small>${esc(surname)}
+        </h2>
+        <div class="wk-origin">${kitArt.flag(c.nat)} ${esc(c.nat)} <i></i> ${esc(kit.team)}</div>
+        <div class="wk-record">
+          <div><b>${c.wdc}</b>Titles</div><div><b>${c.w}</b>Wins</div><div><b>${c.p}</b>Podiums</div>
+        </div>
+        <div class="wk-era"><i class="wk-livery-strip"></i>${year}${c.trait ? " · " + esc(c.trait) : ""}</div>
+      </div>
+      <div class="wk-platform" aria-hidden="true">
+        ${gold ? '<div class="wk-halo"></div>' : ""}
+        <div class="wk-title-stars">${Array.from({ length: titles }, (_, j) => `<span style="--delay:${480 + j * 110}ms">★</span>`).join("")}</div>
+        <div class="wk-plinth"></div>
+        ${kit.number ? `<div class="wk-car-number">${esc(kit.number)}</div>` : ""}
+        ${kitArt.suit(c, "wk-display-kit")}
+      </div>
+      <div class="wk-podium-card">${ticketHtml(c)}</div>
+    </div>`;
+  }
+
+  // A single outstanding timer drives the sequence. Pausing, switching tabs,
+  // skipping and replaying never draw new cards or run a transaction twice.
+  function openWalkoutTheater(pack, pulls, options = {}) {
     clearWalkoutTimers();
-    pulls.sort((a, b) => b.baseOvr - a.baseOvr);
-    const star = pulls[0];
-    const isGoat = star.baseOvr >= 97;
-    const isIcon = star.tier === "icon";
-    const isHero = star.tier === "hero";
-    const isFullWalkout = isIcon || isHero;
-    const isRareOrHigher = isFullWalkout || star.tier === "rare";
-
-    const tierColors = {
-      goat: "#f5d061",
-      icon: "#e5b84b",
-      hero: "#a855f7",
-      rare: "#38bdf8",
-      silver: "#cbd5e1",
-      bronze: "#cd8544",
-    };
-    const tierNames = {
-      goat: "IMMORTAL LEGEND",
-      icon: "HALL OF FAME ICON",
-      hero: "PADDOCK HERO",
-      rare: "GRAND PRIX DRIVER",
-      silver: "SILVER CONTENDER",
-      bronze: "CLUB ENTRY",
-    };
-    const starKey = isGoat ? "goat" : star.tier;
-    const beamHex = tierColors[starKey] || "#e10600";
-    const intensity = isGoat ? 1.5 : isIcon ? 1.3 : isHero ? 1.05 : star.tier === "rare" ? 0.75 : 0.35;
-
+    const { preview = false, signing, refunds = 0, onClose, replay = false, opener = document.activeElement } = options;
+    const cards = [...pulls].sort((a, b) => ratingOf(b) - ratingOf(a) || b.baseOvr - a.baseOvr);
+    const star = cards[0];
+    const walkouts = cards.filter(c => fullWalkout(c) || ratingOf(c) >= 84);
+    if (!walkouts.length && (ratingOf(star) >= 68 || preview)) walkouts.push(star);
+    const multi = walkouts.length > 1;
+    const quiet = reducedMotion.matches;
+    const title = signing ? "New signing" : preview ? "Walkout preview" : pack.name + " Pack";
     packModal.classList.remove("hidden");
     packModal.classList.add("cinema-fullscreen");
     walkoutCard.classList.remove("signing-mode");
     walkoutCard.classList.add("cinema-mode");
     walkoutCard.innerHTML = `
-      <div class="f1wk-theater tier-${starKey}" id="wk-theater" style="--wk-col:${beamHex};">
-        <div class="f1wk-bg-grid"></div>
-        <div class="f1wk-bg-radial" id="wk-bg-radial"></div>
-        ${isRareOrHigher ? `<div class="wk-door left" id="wk-door-l"></div><div class="wk-door right" id="wk-door-r"></div>` : ""}
-        <canvas class="wk-fx-canvas" id="wk-fx-canvas"></canvas>
-        <div class="f1wk-wipe" id="wk-wipe"></div>
-        <div class="f1wk-flash" id="wk-flash"></div>
-
-        <div class="f1wk-shell">
-          <div class="f1wk-topbar">
-            <div class="f1wk-bug">
-              <span class="f1wk-bug-dot"></span>
-              <span id="wk-title">${esc(packMeta.name.toUpperCase())}${isPreview ? " • PREVIEW" : ""}</span>
-            </div>
-            <div class="f1wk-gantry" id="wk-f1-lights">
-              <span class="f1wk-lamp" data-lamp="0"></span>
-              <span class="f1wk-lamp" data-lamp="1"></span>
-              <span class="f1wk-lamp" data-lamp="2"></span>
-              <span class="f1wk-lamp" data-lamp="3"></span>
-              <span class="f1wk-lamp" data-lamp="4"></span>
-            </div>
-            <button type="button" class="f1tv-skip-btn" id="wk-skip">Skip →</button>
+      <div class="f1wk-theater" id="wk-theater">
+        <div class="wk-depth" aria-hidden="true"></div>
+        <div class="wk-light-rig" aria-hidden="true"><i></i><i></i></div>
+        <canvas class="wk-fx-canvas" id="wk-fx-canvas" aria-hidden="true"></canvas>
+        <div class="wk-shutter" aria-hidden="true"></div>
+        <header class="wk-controls">
+          <div class="wk-brand"><i></i><span id="wk-title">${esc(title)}</span></div>
+          <div class="wk-lights" aria-hidden="true">${"<i></i>".repeat(5)}</div>
+          <div class="wk-buttons">
+            <button type="button" class="wk-btn" id="wk-pause" aria-label="Pause walkout" title="Pause">Ⅱ</button>
+            ${multi ? '<button type="button" class="wk-btn" id="wk-next">Next</button>' : ""}
+            <button type="button" class="wk-btn" id="wk-skip">Skip <span>›</span></button>
           </div>
+        </header>
+        <div class="wk-screen" id="wk-stage" aria-live="polite" aria-atomic="true"></div>
+        <footer class="wk-footer" id="wk-tease">
+          <div class="wk-progress-row"><span id="wk-position"></span><span id="wk-caption"></span></div>
+          <div class="wk-progress" aria-hidden="true"></div>
+        </footer>
+      </div>`;
 
-          <div class="f1wk-stage" id="wk-stage">
-            <div class="f1wk-pack-focus">
-              <img src="${packMeta.art}" id="wk-pack-art" class="f1wk-pack-img" alt="${esc(packMeta.name)}" />
-            </div>
-          </div>
+    const root = walkoutCard.firstElementChild;
+    const find = id => root.querySelector("#wk-" + id);
+    const stage = find("stage");
+    const footer = find("tease");
+    const lamps = root.querySelectorAll(".wk-lights i");
+    const sequence = new AbortController();
+    const fx = startWalkoutCanvas(find("fx-canvas"), tiers[rarityOf(star)].color, 1, "pack");
+    if (walkouts.length) {
+      // Load the shared fabric while the lights are counting down.
+      const cloth = new Image();
+      cloth.src = "assets/driver_icon.png";
+      cloth.decode?.().catch(() => {});
+    }
+    const pause = find("pause");
+    const skip = find("skip");
+    const next = find("next");
+    let timer, callback, due, remaining, manualPause = false, paused = false;
+    let index = 0, finished = false;
+    const schedule = (fn, delay) => {
+      clearTimeout(timer);
+      callback = fn;
+      remaining = delay;
+      due = performance.now() + delay;
+      if (!paused) timer = setTimeout(fn, delay);
+    };
+    const syncPause = () => {
+      const nowPaused = manualPause || document.hidden;
+      if (nowPaused === paused || finished) return;
+      paused = nowPaused;
+      root.classList.toggle("wk-paused", paused);
+      fx.setPaused(paused);
+      if (paused) {
+        remaining = Math.max(0, due - performance.now());
+        clearTimeout(timer);
+      } else if (callback) schedule(callback, remaining);
+      pause.textContent = manualPause ? "▶" : "Ⅱ";
+      pause.title = manualPause ? "Resume" : "Pause";
+      pause.setAttribute("aria-label", pause.title + " walkout");
+    };
+    pause.onclick = () => { manualPause = !manualPause; syncPause(); };
+    document.addEventListener("visibilitychange", syncPause, { signal: sequence.signal });
+    releaseSequence = () => { clearTimeout(timer); sequence.abort(); };
 
-          <div class="f1wk-footer" id="wk-tease">
-            <span class="f1wk-status-txt">${isGoat ? "IMMORTAL TELEMETRY LOCKED" : isFullWalkout ? "F1 WALKOUT SIGNAL DETECTED" : "OPENING PACK"}</span>
+    const illuminate = look => {
+      root.dataset.rarity = look.rarity;
+      root.classList.toggle("is-elite", look.elite);
+      root.classList.toggle("is-gold", look.gold);
+      root.style.setProperty("--wk-col", look.color);
+      root.style.setProperty("--power", look.power.toFixed(2));
+      fx.setColor(look.color);
+      fx.setPower(look.power);
+    };
+    const phase = (name, html, label, duration) => {
+      root.dataset.phase = name;
+      stage.innerHTML = html;
+      find("caption").textContent = label;
+      find("position").textContent = name === "grid" ? "Starting grid" :
+        multi ? `Walkout 0${index + 1} / 0${walkouts.length}` : signing ? "Contract signed" : "Driver reveal";
+      root.querySelector(".wk-progress").innerHTML = `<i style="animation-duration:${duration}ms"></i>`;
+    };
+
+    const leave = () => {
+      closeCinemaModal();
+      if (onClose) onClose();
+      else if (!preview) render();
+      else if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      releaseSequence();
+      root.classList.remove("wk-paused", "is-senna");
+      fx.setPaused(false);
+      illuminate(presentation(star));
+      fx.settle();
+      fx.burst(24, 0.8);
+      root.dataset.phase = "results";
+      root.querySelector(".wk-buttons").remove();
+      const newCount = cards.filter(c => !c.duplicate).length;
+      const stats = preview ? "Preview only · Club unchanged" : signing
+        ? (signing === "club" ? "Signed to club" : "Signed as " + signing.toUpperCase())
+        : `${newCount} new · +30 TP${refunds ? " · +" + refunds.toLocaleString() + " coins" : ""}`;
+      find("title").textContent = multi ? (walkouts.length === 3 ? "Triple walkout" : "Double walkout") : title;
+      stage.innerHTML = `<div class="wk-results" id="wk-cards-row">
+        ${cards.map((c, i) => `<div class="wk-slot" style="--delay:${i * 110}ms">
+          ${ticketHtml(c)}
+          <div class="wk-slot-label ${c.duplicate ? "is-dup" : ""}">
+            ${preview ? "Preview" : signing ? "Signed" : c.duplicate ? "Duplicate · +" + c.sellVal.toLocaleString() + " coins" : "New to club"}
           </div>
+        </div>`).join("")}
+      </div>`;
+      bindHoloTilt(stage);
+      footer.innerHTML = `<div class="wk-result-bar">
+        <strong>${stats}</strong>
+        <div class="wk-actions">
+          <button type="button" class="wk-btn" id="wk-replay">Replay</button>
+          ${!preview && !signing && state.coins >= pack.price ? `<button type="button" class="wk-btn" id="wk-open-again">Open another · ${pack.price.toLocaleString()} coins</button>` : ""}
+          <button type="button" class="wk-btn wk-primary" id="wk-close">${preview ? "Close preview" : "Continue"} ›</button>
         </div>
-      </div>
-    `;
+      </div>`;
+      find("close").onclick = leave;
+      find("replay").onclick = () => openWalkoutTheater(pack, pulls, { ...options, opener, replay: true });
+      const again = find("open-again");
+      if (again) again.onclick = () => openPackWalkout(pack.id);
+      find("close").focus({ preventScroll: true });
+      if (!walkouts.length && !replay) sfx?.correct();
+    };
+    skip.onclick = finish;
+    skip.focus({ preventScroll: true });
 
-    const fx = startWalkoutCanvas(document.getElementById("wk-fx-canvas"), beamHex, intensity, "tunnel");
-    const theaterEl = document.getElementById("wk-theater");
-
-    const triggerFlash = () => {
-      const fl = document.getElementById("wk-flash");
-      if (!fl) return;
-      fl.classList.remove("pop");
-      requestAnimationFrame(() => fl.classList.add("pop"));
-    };
-    const triggerWipe = () => {
-      const wp = document.getElementById("wk-wipe");
-      if (!wp) return;
-      wp.classList.remove("run");
-      requestAnimationFrame(() => wp.classList.add("run"));
-    };
-    const openDoors = () => {
-      const dl = document.getElementById("wk-door-l");
-      const dr = document.getElementById("wk-door-r");
-      if (dl) dl.classList.add("open");
-      if (dr) dr.classList.add("open");
-    };
-    const setLamp = (i, cls) => {
-      const lp = document.querySelector(`#wk-f1-lights [data-lamp="${i}"]`);
-      if (lp) lp.className = `f1wk-lamp ${cls}`;
-    };
-    const lightsOut = () => {
-      for (let i = 0; i < 5; i++) setLamp(i, "out");
-    };
-    const setStage = (html) => {
-      const st = document.getElementById("wk-stage");
-      if (!st) return;
-      st.innerHTML = html;
-    };
-    const setStatus = (txt) => {
-      const ts = document.getElementById("wk-tease");
-      if (ts) ts.innerHTML = `<span class="f1wk-status-txt">${txt}</span>`;
-    };
-
-    const showFinalCards = () => {
-      walkoutTimers.forEach((t) => clearTimeout(t));
-      walkoutTimers = [];
-      const oldGate = document.getElementById("wk-goat-gate");
-      if (oldGate) oldGate.remove();
-      openDoors();
-      lightsOut();
-      fx.setColor(beamHex);
-      fx.setWarp(0.28);
+    const play = i => {
+      if (i >= walkouts.length) { finish(); return; }
+      index = i;
+      const c = walkouts[i];
+      const look = presentation(c);
+      const { ovr, kit, tier, gold, elite, boost } = look;
+      const special = c.id === "senna";
+      const full = fullWalkout(c) || ovr >= 84;
+      const quote = kit.quote;
+      const circuit = circuits.find(t => t.id === kit.track);
+      illuminate(look);
+      root.classList.toggle("is-senna", special);
+      root.style.setProperty("--livery", kit.suit[0]);
+      root.style.setProperty("--paint", kit.shell[1]);
+      root.style.setProperty("--trim", kit.shell[2]);
       fx.setPyro(false);
-      fx.burst(isFullWalkout ? 85 : 35, isFullWalkout ? 1.25 : 0.85, isRareOrHigher);
-      triggerFlash();
-      if (sfx) {
-        if (isGoat && sfx.goatThunder) sfx.goatThunder();
-        else if (isFullWalkout && sfx.walkoutDrop) sfx.walkoutDrop();
-        else sfx.correct();
-      }
-      const walkoutCount = pulls.filter((c) => c.tier === "icon" || c.tier === "hero").length;
-      if (!isPreview && isFullWalkout) {
-        addPoints(30 * Math.max(1, walkoutCount), walkoutCount > 1 ? `${walkoutCount}× Walkout` : `${star.n} Walkout`);
-      }
-
-      const titleEl = document.getElementById("wk-title");
-      const skipEl = document.getElementById("wk-skip");
-      if (skipEl) skipEl.style.display = "none";
-      if (titleEl) {
-        titleEl.textContent = isPreview
-          ? `WALKOUT PREVIEW • ${tierNames[starKey]}`
-          : walkoutCount >= 3
-          ? "TRIPLE WALKOUT PACK • +30 TP"
-          : walkoutCount === 2
-          ? "DOUBLE WALKOUT PACK • +30 TP"
-          : isGoat
-          ? `${star.baseOvr} IMMORTAL LEGEND PACK • +30 TP`
-          : `PACK OPENED • ${packMeta.name.toUpperCase()} • +30 TP`;
-      }
-
-      setStage(`
-        <div class="f1wk-final-grid" id="wk-cards-row">
-          ${pulls
-            .map((p, i) => {
-              const isDup = dupSet.has(p.id);
-              return `
-                <div class="f1wk-final-slot" style="animation-delay:${i * 110}ms;">
-                  <div class="f1wk-slot-tag ${isDup ? "is-dup" : "is-new"}">
-                    ${isPreview ? "PREVIEW" : isDup ? `DUPLICATE • +${p.sellVal.toLocaleString()} COINS` : "NEW TO CLUB"}
-                  </div>
-                  ${renderCardHtml(p, { flip: true })}
-                </div>
-              `;
-            })
-            .join("")}
-        </div>
-      `);
-      bindHoloTilt(document.getElementById("wk-cards-row"));
-
-      const ts = document.getElementById("wk-tease");
-      if (ts) {
-        const canRebuy = !isPreview && state.coins >= packMeta.price;
-        ts.innerHTML = `
-          <div class="f1wk-final-bar">
-            <span class="f1wk-final-meta">
-              ${dupCoins ? `Duplicates Refunded: <strong style="color:#f5d061;">+${dupCoins.toLocaleString()} Coins</strong> • ` : ""}
-              ${isPreview ? "Preview Mode — No items added" : "All new drivers added to Club • +30 TP"}
-            </span>
-            <div style="display:flex;gap:10px;align-items:center;">
-              ${canRebuy ? `<button type="button" class="f1-btn-secondary" id="wk-open-again">Open Another (${packMeta.price.toLocaleString()})</button>` : ""}
-              <button type="button" class="f1-btn-start" id="wk-close" style="flex:0 0 auto;padding:9px 22px;font-size:12.5px;">${isPreview ? "Close Preview" : "Continue →"}</button>
-            </div>
-          </div>
-        `;
-        const closeBtn = document.getElementById("wk-close");
-        if (closeBtn) {
-          closeBtn.addEventListener("click", () => {
-            closeCinemaModal();
-            render();
-          });
-        }
-        const rebuyBtn = document.getElementById("wk-open-again");
-        if (rebuyBtn) {
-          rebuyBtn.addEventListener("click", () => {
-            openPackWalkout(packMeta.id, false);
-          });
-        }
-      }
-    };
-
-    document.getElementById("wk-skip").addEventListener("click", showFinalCards);
-
-    // =========================================================
-    // RARITY 1: BRONZE — Fast, crisp 2-lamp rip (0.7s)
-    // =========================================================
-    if (star.tier === "bronze") {
-      setLamp(0, "red");
-      setLamp(1, "red");
-      if (sfx) sfx.packTear ? sfx.packTear() : sfx.light();
-      walkoutTimers.push(setTimeout(() => {
-        const pk = document.getElementById("wk-pack-art");
-        if (pk) pk.classList.add("ripping");
-        triggerWipe();
-      }, 220));
-      walkoutTimers.push(setTimeout(showFinalCards, 680));
-      return;
-    }
-
-    // =========================================================
-    // RARITY 2: SILVER — Crisp 3-lamp telemetry flash (1.45s)
-    // =========================================================
-    if (star.tier === "silver") {
-      [0, 1, 2].forEach((i) =>
-        walkoutTimers.push(setTimeout(() => { setLamp(i, "red"); if (sfx) sfx.light(); }, i * 130))
-      );
-      walkoutTimers.push(setTimeout(() => {
-        const pk = document.getElementById("wk-pack-art");
-        if (pk) pk.classList.add("ripping");
-        triggerWipe();
-        if (sfx && sfx.packTear) sfx.packTear();
-      }, 420));
-      walkoutTimers.push(setTimeout(() => {
-        lightsOut();
-        fx.burst(35, 1.0, false);
-        setStage(`
-          <div class="f1wk-beat">
-            <div class="f1wk-beat-kicker">SILVER CONTENDER • ${esc(star.nat.toUpperCase())}</div>
-            <div class="f1wk-beat-big">${flagOf(star.nat)} ${star.baseOvr}</div>
-            <div class="f1wk-beat-sub">${esc(star.n.toUpperCase())} • ${esc(star.lastTeam)}</div>
-          </div>
-        `);
-        setStatus(`${esc(star.n.toUpperCase())} • ${star.baseOvr} OVR`);
-      }, 720));
-      walkoutTimers.push(setTimeout(showFinalCards, 1500));
-      return;
-    }
-
-    // =========================================================
-    // RARITY 3–6: RARE, HERO, ICON, 97+ GOAT — F1 BROADCAST WALKOUTS
-    // =========================================================
-    const lampCount = isFullWalkout ? 5 : 4;
-    const lampStepMs = isGoat ? 200 : isIcon ? 180 : isHero ? 160 : 135;
-    for (let i = 0; i < lampCount; i++) {
-      walkoutTimers.push(setTimeout(() => {
-        setLamp(i, "red");
-        if (sfx) sfx.light();
-      }, i * lampStepMs));
-    }
-
-    const tearAt = lampCount * lampStepMs + 160;
-    walkoutTimers.push(setTimeout(() => {
-      const pk = document.getElementById("wk-pack-art");
-      if (pk) pk.classList.add("ripping");
-      lightsOut();
-      triggerWipe();
-      triggerFlash();
-      fx.setWarp(isFullWalkout ? 2.2 : 1.4);
-      fx.burst(isGoat ? 85 : 55, 1.3, false);
-      if (sfx) {
-        if (isFullWalkout && sfx.walkoutRiser) sfx.walkoutRiser();
-        else if (sfx.packTear) sfx.packTear();
-      }
-    }, tearAt));
-
-    let walkouts = pulls.filter((c) => c.tier === "icon" || c.tier === "hero");
-    if (walkouts.length === 0 && star.tier === "rare") {
-      walkouts = [star];
-    }
-
-    const playWalkoutStep = (idx) => {
-      if (idx >= walkouts.length) {
-        showFinalCards();
-        return;
-      }
-      const wCard = walkouts[idx];
-      const wGoat = wCard.baseOvr >= 97;
-      const wIcon = wCard.tier === "icon";
-      const wHero = wCard.tier === "hero";
-      const wKey = wGoat ? "goat" : wCard.tier;
-      const wHex = tierColors[wKey] || "#38bdf8";
-      const modelImg = getWalkoutModelPath(wCard);
-      const span = wCard.yrs.length ? `${wCard.yrs[0]}–${wCard.yrs[wCard.yrs.length - 1]}` : "";
-      const qObj = getDriverQuote(wCard);
-      const legLore = wIcon ? getLegendLore(wCard) : null;
-      const fallback = helmetSvg(wCard.n, wCard.color);
-      const multiPrefix = walkouts.length > 1 ? `WALKOUT ${idx + 1}/${walkouts.length} • ` : "";
-      const tierLabel = `${multiPrefix}${tierNames[wKey]}`;
-
-      if (theaterEl) {
-        theaterEl.className = `f1wk-theater tier-${wKey}`;
-        theaterEl.style.setProperty("--wk-col", wHex);
-      }
-      fx.setColor(wHex);
-      fx.setWarp(wGoat ? 2.2 : wIcon ? 1.8 : 1.4);
-      fx.setPyro(false);
-
-      const renderFinalHeroStage = () => {
-        if (theaterEl) theaterEl.style.setProperty("--wk-col", wCard.color || wHex);
-        fx.setColor(wCard.color || wHex);
-        fx.setWarp(0.55);
-        fx.setPyro(wHero || wIcon || wGoat);
-        openDoors();
-        fx.burst(wGoat ? 105 : wIcon ? 85 : 55, 1.35, true);
-        triggerFlash();
-        triggerWipe();
-        if (sfx) {
-          if (wGoat && sfx.goatThunder) sfx.goatThunder();
-          else if (wIcon && sfx.poleFanfare) sfx.poleFanfare();
-          else if (sfx.walkoutDrop) sfx.walkoutDrop();
-        }
-        setStage(`
-          <div class="f1wk-reveal-stage">
-            <div class="f1wk-watermark">${wCard.baseOvr}</div>
-            <div class="f1wk-reveal-info">
-              <div class="f1wk-reveal-badge">${esc(tierLabel)}</div>
-              <div class="f1wk-reveal-quote-mini">“${esc(qObj.quote)}”</div>
-              <div class="f1wk-reveal-identity">
-                <img class="f1wk-portrait" src="${esc(wCard.portrait || fallback)}" alt="${esc(wCard.n)}" onerror="this.src='${fallback}';" />
-                <div>
-                  <div class="f1wk-id-nat">${flagOf(wCard.nat)} ${esc(wCard.nat)}</div>
-                  <h2 class="f1wk-id-name">${esc(wCard.n)}</h2>
-                  <div class="f1wk-id-team" style="color:${wCard.color || "#c8cddb"};">${esc(wCard.lastTeam)}${span ? ` • ${esc(span)}` : ""}</div>
-                </div>
-              </div>
-              <div class="f1wk-stats-strip">
-                <div class="f1wk-stat-cell"><span>WDC TITLES</span><strong>${wCard.wdc}</strong></div>
-                <div class="f1wk-stat-cell"><span>GP WINS</span><strong>${wCard.w}</strong></div>
-                <div class="f1wk-stat-cell"><span>PODIUMS</span><strong>${wCard.p}</strong></div>
-                <div class="f1wk-stat-cell"><span>RATING</span><strong style="color:var(--wk-col);">${wCard.baseOvr}</strong></div>
-              </div>
-              ${legLore ? `<div class="f1wk-lore-bar">ARCHIVE: ${esc(legLore.moment)}</div>` : ""}
-            </div>
-            <div class="f1wk-pedestal">
-              <div class="f1wk-pedestal-disc"></div>
-              <img src="${modelImg}" class="f1wk-driver-model" alt="${esc(wCard.n)} 3D Walkout" onerror="this.style.display='none';" />
-            </div>
-            <div class="f1wk-reveal-card" id="wk-hero-card-slot">
-              ${renderCardHtml(wCard, { flip: true })}
-            </div>
-          </div>
-        `);
-        bindHoloTilt(document.getElementById("wk-hero-card-slot"));
-        setStatus(`${esc(wCard.n.toUpperCase())} • ${wCard.baseOvr} OVR ${esc(tierNames[wKey])}`);
+      fx.setRain(false);
+      fx.setWarp(0);
+      if (next) next.hidden = i === walkouts.length - 1;
+      const advance = () => play(i + 1);
+      const reveal = () => {
+        const duration = gold ? 4800 : elite ? 4000 : full ? 3350 : 2450;
+        phase("reveal", driverStage(c, look), signing ? "Welcome to the team" :
+          special ? "Interlagos  /  Rain Master" : tier.label + "  /  " + (c.trait || "Race ready"), duration);
+        bindHoloTilt(stage);
+        fx.setRain(special);
+        fx.setPyro(full);
+        fx.setWarp(0);
+        fx.burst(elite ? 52 : 32, 1.15);
+        if (gold) sfx?.goatThunder();
+        else if (elite) sfx?.poleFanfare();
+        else if (full) sfx?.walkoutDrop();
+        else sfx?.correct();
+        if (full && !quiet) {
+          const opening = gold ? 640 : 460;
+          schedule(() => {
+            fx.burst(gold ? 75 : elite ? 56 : 38, 1.12, true);
+            schedule(advance, duration - opening);
+          }, opening);
+        } else schedule(advance, duration);
       };
-
-      // RARE: Clean 2-beat F1 broadcast reveal (Nationality -> Constructor/OVR -> Doors Open + 3D Driver)
-      if (!wHero && !wIcon && !wGoat) {
-        triggerWipe();
-        setStage(`
-          <div class="f1wk-beat">
-            <div class="f1wk-beat-kicker">${esc(tierLabel)} • NATIONALITY</div>
-            <div class="f1wk-beat-big">${flagOf(wCard.nat)} ${esc(wCard.nat.toUpperCase())}</div>
-            <div class="f1wk-beat-sub">${wCard.w} GP WINS • ${wCard.p} PODIUMS</div>
+      const rating = () => {
+        const duration = gold ? 1600 : elite ? 1350 : 930;
+        const revs = Array.from({ length: 15 }, (_, j) =>
+          `<i style="--delay:${j * 33}ms"></i>`).join("");
+        const visor = elite && kit.number ? `<aside class="wk-visor-panel" aria-hidden="true">
+          <div class="wk-race-no">#${esc(kit.number)}</div>
+          <div class="wk-lid">${kitArt.helmet({...kit, code:""})}</div>
+          <div class="wk-livery-strip"></div>
+        </aside>` : "";
+        phase("rating", `<div class="wk-instruments">${visor}<div class="wk-meter">
+          <div class="wk-revs" aria-hidden="true">${revs}</div>
+          <div class="wk-dial">
+            <svg viewBox="0 0 280 280" aria-hidden="true">
+              <circle cx="140" cy="140" r="128" pathLength="100"/>
+              <circle cx="140" cy="140" r="128" pathLength="100" stroke-dasharray="${ovr * 0.8} 100"/>
+            </svg>
+            <b>${ovr}</b><span>${tier.label} · OVR</span>
           </div>
-        `);
-        setStatus("READING FIA TELEMETRY...");
-        if (sfx && sfx.slamHit) sfx.slamHit();
-
-        walkoutTimers.push(setTimeout(() => {
-          triggerWipe();
-          setStage(`
-            <div class="f1wk-beat">
-              <div class="f1wk-beat-kicker">${esc(wCard.lastTeam.toUpperCase())}</div>
-              <div class="f1wk-beat-ovr">${wCard.baseOvr}</div>
-              <div class="f1wk-beat-sub">${esc(wCard.n.toUpperCase())}</div>
-            </div>
-          `);
-          fx.burst(45, 1.1, false);
-          if (sfx && sfx.slamHit) sfx.slamHit();
-        }, 900));
-
-        walkoutTimers.push(setTimeout(() => {
-          renderFinalHeroStage();
-        }, 1750));
-
-        walkoutTimers.push(setTimeout(() => {
-          playWalkoutStep(idx + 1);
-        }, 4100));
-        return;
-      }
-
-      // HERO / ICON / 97+ GOAT: FULL-SCREEN QUOTE -> TELEMETRY CUTS -> (GOAT GOLDEN VAULT GATE) -> BLAST DOORS OPEN + 3D WALKOUT!
-      triggerWipe();
-      setStage(`
-        <div class="f1wk-quote-screen ${wGoat ? "is-goat" : wIcon ? "is-icon" : "is-hero"}">
-          <div class="f1wk-quote-kicker">${esc(tierLabel)} • ${esc(qObj.ctx)}</div>
-          <blockquote class="f1wk-quote-text">“${esc(qObj.quote)}”</blockquote>
-          <div class="f1wk-quote-line"></div>
-        </div>
-      `);
-      setStatus(wGoat ? "ALL-TIME GREAT SIGNAL CONFIRMED" : wIcon ? "HALL OF FAME ARCHIVE UNLOCKED" : "PADDOCK HERO INBOUND");
-      fx.burst(wGoat ? 70 : 50, 1.1, false);
-      if (sfx && sfx.slamHit) sfx.slamHit();
-
-      // BEAT 2: NATIONALITY + CHAMPIONSHIP CREDENTIALS
-      walkoutTimers.push(setTimeout(() => {
-        const cred = wCard.wdc > 0 ? `${wCard.wdc}× WORLD CHAMPION` : `${wCard.w} GRAND PRIX WINS`;
-        triggerWipe();
-        setStage(`
-          <div class="f1wk-beat">
-            <div class="f1wk-beat-kicker">${esc(tierLabel)} • ${esc(cred)}</div>
-            <div class="f1wk-beat-big">${flagOf(wCard.nat)} ${esc(wCard.nat.toUpperCase())}</div>
-            <div class="f1wk-beat-sub">${wCard.w} WINS • ${wCard.p} PODIUMS${span ? ` • ${span}` : ""}</div>
-          </div>
-        `);
-        setStatus("IDENTIFYING CONSTRUCTOR...");
-        fx.burst(60, 1.2, false);
-        if (sfx && sfx.slamHit) sfx.slamHit();
-      }, wGoat ? 1950 : 1650));
-
-      // BEAT 3: TEAM COLOR SURGE + MASSIVE OVR RATING
-      walkoutTimers.push(setTimeout(() => {
-        if (theaterEl) theaterEl.style.setProperty("--wk-col", wCard.color || wHex);
-        fx.setColor(wCard.color || wHex);
-        triggerWipe();
-        triggerFlash();
-        setStage(`
-          <div class="f1wk-beat">
-            <div class="f1wk-beat-kicker">${esc(wCard.lastTeam.toUpperCase())}</div>
-            <div class="f1wk-beat-ovr">${wCard.baseOvr}</div>
-            <div class="f1wk-beat-sub">${esc(tierNames[wKey])}</div>
-          </div>
-        `);
-        setStatus(wGoat ? "SEALING IMMORTAL VAULT..." : "BLAST DOORS OPENING...");
-        fx.burst(75, 1.3, false);
-        if (sfx && sfx.slamHit) sfx.slamHit();
-      }, wGoat ? 3100 : 2650));
-
-      if (wGoat) {
-        // SPECIAL 97+ GOAT: GOLDEN VAULT GATE + TURNING 24K MASTER KEY!
-        walkoutTimers.push(setTimeout(() => {
-          if (theaterEl) theaterEl.style.setProperty("--wk-col", "#f5d061");
-          fx.setColor("#f5d061");
-          fx.setWarp(0.9);
-          openDoors();
-          triggerFlash();
-          setStatus("INSERTING 24K MASTER KEY...");
-
-          const existingGate = document.getElementById("wk-goat-gate");
-          if (existingGate) existingGate.remove();
-          if (theaterEl) {
-            theaterEl.insertAdjacentHTML("beforeend", `
-              <div class="wk-goat-gate-layer" id="wk-goat-gate">
-                <div class="wk-goat-gate-seam"></div>
-                <div class="wk-gate-leaf left"><div class="wk-gate-bars"><div class="wk-gate-bar"></div><div class="wk-gate-bar"></div><div class="wk-gate-bar"></div><div class="wk-gate-bar"></div></div></div>
-                <div class="wk-gate-leaf right"><div class="wk-gate-bars"><div class="wk-gate-bar"></div><div class="wk-gate-bar"></div><div class="wk-gate-bar"></div><div class="wk-gate-bar"></div></div></div>
-                <div class="wk-gate-lock-hub">
-                  <div class="wk-gate-lock-ring"></div>
-                  <div class="wk-gate-keyhole"></div>
-                  <svg class="wk-goat-key" viewBox="0 0 120 120" aria-hidden="true">
-                    <defs><linearGradient id="goatKeyGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff8d6"/><stop offset="45%" stop-color="#f5d061"/><stop offset="100%" stop-color="#b8770c"/></linearGradient></defs>
-                    <circle cx="60" cy="34" r="21" fill="none" stroke="url(#goatKeyGold)" stroke-width="8"/>
-                    <circle cx="60" cy="34" r="9" fill="none" stroke="#fff3b0" stroke-width="2.5"/>
-                    <path d="M46,16 L53,8 L60,15 L67,8 L74,16" fill="none" stroke="#ffe58f" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-                    <rect x="55" y="53" width="10" height="54" rx="4" fill="url(#goatKeyGold)"/>
-                    <rect x="65" y="76" width="14" height="7" rx="2" fill="url(#goatKeyGold)"/>
-                    <rect x="65" y="90" width="19" height="8" rx="2" fill="url(#goatKeyGold)"/>
-                  </svg>
-                  <div class="wk-gate-caption" id="wk-gate-caption">RATTLING HALL OF FAME VAULT KEY...</div>
-                </div>
-              </div>
-            `);
-          }
-          if (sfx && sfx.keyRattle) sfx.keyRattle();
-          fx.burst(65, 1.2, true);
-        }, 3950));
-
-        walkoutTimers.push(setTimeout(() => {
-          const gate = document.getElementById("wk-goat-gate");
-          const cap = document.getElementById("wk-gate-caption");
-          if (gate) gate.classList.add("unlocking");
-          if (cap) cap.textContent = "VAULT UNLOCKED — IMMORTAL GATE OPENING";
-          setStatus("HALL OF FAME VAULT UNLOCKED");
-          triggerFlash();
-          fx.burst(95, 1.4, true);
-          if (sfx && sfx.vaultUnlock) sfx.vaultUnlock();
-        }, 4750));
-
-        walkoutTimers.push(setTimeout(() => {
-          renderFinalHeroStage();
-          const gate = document.getElementById("wk-goat-gate");
-          if (gate) {
-            gate.classList.remove("unlocking");
-            gate.classList.add("opened");
-          }
-        }, 5450));
-
-        walkoutTimers.push(setTimeout(() => {
-          const gate = document.getElementById("wk-goat-gate");
-          if (gate) gate.classList.add("cleared");
-        }, 6250));
-
-        walkoutTimers.push(setTimeout(() => {
-          const gate = document.getElementById("wk-goat-gate");
-          if (gate) gate.remove();
-        }, 6850));
-
-        walkoutTimers.push(setTimeout(() => {
-          playWalkoutStep(idx + 1);
-        }, 9000));
-      } else {
-        // HERO / ICON: Blast doors open + 3D Driver strides onto pedestal!
-        walkoutTimers.push(setTimeout(() => {
-          renderFinalHeroStage();
-        }, 3550));
-
-        walkoutTimers.push(setTimeout(() => {
-          playWalkoutStep(idx + 1);
-        }, wIcon ? 6700 : 5900));
-      }
+          <div class="wk-strap">${esc(kit.team)}${boost ? `<span class="wk-boost">SIM +${boost}
+            ${Array.from({ length: 5 }, (_, j) => `<i class="${j < boost ? "charged" : ""}" style="--delay:${j * 86}ms"></i>`).join("")}</span>` : ""}</div>
+        </div></div>`, gold ? "Gold edition" : "Overall rating", duration);
+        fx.setWarp(1.3);
+        fx.burst(26, 1);
+        sfx?.slamHit();
+        schedule(ovr < 75 && !preview ? advance : reveal, duration);
+      };
+      const nation = () => {
+        const duration = elite ? 1580 : full ? 1300 : 960;
+        phase("nation", `<div class="wk-nationality">
+          ${circuitTrace(kit)}
+          ${kitArt.flag(c.nat)}
+          <strong>${esc(c.nat)}</strong>
+          <span class="wk-strap">${circuit ? esc(circuit.short) + " &nbsp; / &nbsp; " : ""}${c.wdc ? c.wdc + "× World Champion" : c.p + " Podiums"}</span>
+        </div>`, "Nationality", duration);
+        fx.setWarp(0.65);
+        if (full) sfx?.walkoutRiser();
+        else sfx?.drsOpen();
+        schedule(rating, duration);
+      };
+      if (quote) {
+        const duration = Math.max(2050, 900 + quote.split(/\s+/).length * 240);
+        phase("quote", `<div class="wk-radio">
+          <div class="wk-strap"><i></i> ${esc(kit.ctx)}</div>
+          <blockquote class="${quote.length > 65 ? "is-long" : ""}"><span>“</span>${esc(quote)}<span>”</span></blockquote>
+          <div class="wk-wave" aria-hidden="true">${Array.from({ length: 41 }, (_, j) =>
+            `<i style="height:${16 + 75 * Math.abs(Math.sin(j * 9.7) * Math.sin(j * 0.22))}%;animation-delay:-${j * 85}ms"></i>`).join("")}</div>
+        </div>`, tier.label + "  /  Driver archive", duration);
+        sfx?.radioBeep();
+        schedule(quiet ? reveal : nation, duration);
+      } else if (quiet || signing) reveal();
+      else if (ovr < 75) rating();
+      else nation();
     };
 
-    walkoutTimers.push(setTimeout(() => playWalkoutStep(0), tearAt + 320));
+    if (next) next.onclick = () => {
+      manualPause = false;
+      syncPause();
+      play(index + 1);
+      if (next.hidden) skip.focus();
+    };
+    illuminate(presentation(star));
+    if (quiet || signing || (replay && preview)) { play(0); return; }
+
+    const count = fullWalkout(star) ? 5 : ratingOf(star) >= 75 ? 4 : ratingOf(star) >= 68 ? 3 : 2;
+    const interval = count === 5 ? 210 : 150;
+    const tearTime = 350;
+    phase("grid", `<div class="wk-open">${packArt(pack)}</div>`, pack.name + " Pack", count * interval + tearTime);
+    const lights = i => {
+      if (i < count) {
+        lamps[i].classList.add("on");
+        sfx?.light();
+        schedule(() => lights(i + 1), interval);
+        return;
+      }
+      lamps.forEach(lamp => lamp.classList.remove("on"));
+      root.dataset.phase = "tear";
+      sfx?.packTear();
+      fx.setWarp(2.4);
+      fx.burst(60, 1.55);
+      schedule(() => play(0), tearTime);
+    };
+    lights(0);
+  }
+
+  function drawSlot(weights) {
+    let roll = Math.random() * 100;
+    for (const [tier, weight] of Object.entries(weights)) {
+      roll -= weight;
+      if (roll < 0) return pickOne(pools[tier]);
+    }
+    return pickOne(pools[Object.keys(weights).pop()]);
   }
 
   function openPackWalkout(packType, isFree = false) {
-    const packMeta = PACKS.find((p) => p.id === packType) || PACKS[0];
-    if (!isFree && state.coins < packMeta.price) return;
+    const pack = PACKS.find(p => p.id === packType);
+    if (!pack || (isFree ? !state.freePackAvailable || pack.id !== "bronze" : state.coins < pack.price)) return;
     if (isFree) state.freePackAvailable = false;
-    else state.coins -= packMeta.price;
+    else state.coins -= pack.price;
 
-    const pickByOdds = (weights) => {
-      const r = Math.random();
-      let acc = 0;
-      for (const [tier, w] of weights) {
-        acc += w;
-        if (r <= acc) {
-          const pool = allCards.filter((c) => c.tier === tier);
-          return pool[Math.floor(Math.random() * pool.length)];
-        }
-      }
-      return allCards[allCards.length - 1];
-    };
-
-    const pulls = [];
-    if (packType === "bronze") {
-      for (let i = 0; i < 3; i++) pulls.push(pickByOdds([["bronze", 0.88], ["silver", 0.11], ["rare", 0.01]]));
-    } else if (packType === "silver") {
-      for (let i = 0; i < 3; i++) pulls.push(pickByOdds([["bronze", 0.55], ["silver", 0.38], ["rare", 0.065], ["hero", 0.005]]));
-    } else if (packType === "gold") {
-      pulls.push(pickByOdds([["rare", 0.72], ["hero", 0.25], ["icon", 0.03]]));
-      for (let i = 0; i < 2; i++) pulls.push(pickByOdds([["silver", 0.38], ["rare", 0.53], ["hero", 0.08], ["icon", 0.01]]));
-    } else {
-      pulls.push(pickByOdds([["hero", 0.65], ["icon", 0.35]]));
-      pulls.push(pickByOdds([["rare", 0.55], ["hero", 0.37], ["icon", 0.08]]));
-      pulls.push(pickByOdds([["rare", 0.65], ["hero", 0.30], ["icon", 0.05]]));
-    }
-
-    let dupCoins = 0;
-    const dupSet = new Set();
-    pulls.forEach((c) => {
-      if (state.club.includes(c.id)) {
-        dupCoins += c.sellVal;
-        dupSet.add(c.id);
-      } else {
-        state.club.push(c.id);
-      }
+    let refunds = 0;
+    const pulls = pack.slots.map(weights => {
+      const c = drawSlot(weights);
+      const duplicate = state.club.includes(c.id);
+      if (duplicate) refunds += c.sellVal;
+      else state.club.push(c.id);
+      // Duplicate status belongs to a slot, not a driver id.
+      return { ...getEffectiveCard(c.id), duplicate };
     });
-    state.coins += dupCoins;
+    state.coins += refunds;
     state.tp += 30;
     saveState();
     updatePills();
+    const stars = pulls.filter(fullWalkout).length;
+    if (stars) addPoints(stars * 30, stars > 1 ? `${stars}× Walkout` : "Walkout");
+    openWalkoutTheater(pack, pulls, { refunds });
+  }
 
-    openWalkoutTheater(packMeta, pulls, dupCoins, false, dupSet);
+  function packOddsTable(pack) {
+    const names = Object.keys(tiers).filter(name => pack.slots.some(s => s[name]));
+    return `<table class="f1pk-odds">
+      <thead><tr><th>Odds</th><th>Slot 1</th><th>Slot 2</th><th>Slot 3</th></tr></thead>
+      <tbody>${names.map(name => `<tr><th><i style="background:${tiers[name].color}"></i>${tiers[name].label}</th>
+        ${pack.slots.map(s => `<td>${s[name] ? s[name] + "%" : "–"}</td>`).join("")}</tr>`).join("")}
+      </tbody>
+    </table>`;
+  }
+
+  let previewChoice = "senna";
+  function previewCard(c) {
+    return state.club.includes(c.id) ? getEffectiveCard(c.id) : c;
+  }
+
+  function previewPack(c) {
+    return PACKS[{ bronze: 0, silver: 1, rare: 2, hero: 2, icon: 3 }[c.tier]];
+  }
+
+  function showPreview(kind) {
+    let cards;
+    if (kind === "double" || kind === "triple") {
+      cards = ["senna", "max_verstappen", "hakkinen"].slice(0, kind === "double" ? 2 : 3).map(id => cardById.get(id));
+    } else {
+      const selected = cardById.get(kind) || pickOne(allCards.filter(c => rarityOf(c) === kind));
+      if (!selected) return;
+      cards = [selected];
+    }
+    openWalkoutTheater(previewPack(cards[0]), cards.map(previewCard), { preview: true });
   }
 
   function renderPacksTab() {
-    const freeBanner = state.freePackAvailable
-      ? `
-        <div class="f1pk-sponsor-bar">
-          <div>
-            <div class="f1pk-kicker" style="color:#2ecc71;">SPONSOR ALLOCATION</div>
-            <div style="font-size:14px;font-weight:600;color:#fff;">Free Bronze Starter Pack Ready to Claim</div>
-          </div>
-          <button type="button" class="f1-btn-start" id="fut-claim-free" style="flex:0 0 auto;padding:8px 18px;font-size:12px;background:#16a34a;">Claim Free Pack</button>
-        </div>
-      `
-      : "";
-
+    const featured = allCards.filter(fullWalkout).map(previewCard).sort((a, b) => ratingOf(b) - ratingOf(a));
     contentEl.innerHTML = `
       <div class="f1pk-wrap">
-        <div class="f1pk-header">
+        <header class="f1pk-header">
           <div>
-            <div class="f1pk-kicker">PADDOCK STORE • SEASON ${state.season}</div>
+            <div class="f1pk-kicker">Ultimate Team &nbsp; / &nbsp; Season ${state.season}</div>
             <h2 class="f1pk-title">Pack Café</h2>
           </div>
-          <div class="f1pk-header-right">
-            <div class="f1pk-stat-pill"><span>CLUB ROSTER</span><strong>${state.club.length} / ${allCards.length}</strong></div>
-            <div class="f1pk-preview-bar">
-              <span class="f1pk-preview-lbl">WALKOUT PREVIEW</span>
-              <button type="button" class="f1pk-prev-btn" data-wk-prev="rare">Rare</button>
-              <button type="button" class="f1pk-prev-btn" data-wk-prev="hero">Hero</button>
-              <button type="button" class="f1pk-prev-btn" data-wk-prev="icon">Icon</button>
-              <button type="button" class="f1pk-prev-btn is-goat" data-wk-prev="goat">97+ Legend</button>
-            </div>
+          <div class="f1pk-collection">
+            <span>Club roster</span> <b>${state.club.length} <small>/ ${allCards.length}</small></b>
           </div>
-        </div>
-
-        ${freeBanner}
-
+          <div class="f1pk-preview-bar">
+            <label for="wk-pick">Walkout preview</label>
+            <select id="wk-pick">
+              <optgroup label="Drivers">${featured.map(c =>
+                `<option value="${c.id}">${ratingOf(c)} · ${esc(c.n)}</option>`).join("")}</optgroup>
+              <optgroup label="By rarity">${Object.entries(tiers).map(([k, t]) =>
+                `<option value="${k}">${t.label} · Random</option>`).join("")}</optgroup>
+              <optgroup label="Multiple drivers"><option value="double">Double walkout</option><option value="triple">Triple walkout</option></optgroup>
+            </select>
+            <button type="button" class="f1pk-prev-btn" id="wk-watch">
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M2 0L12 6 2 12Z"/></svg> Play
+            </button>
+          </div>
+        </header>
+        ${state.freePackAvailable ? `<div class="f1pk-sponsor-bar">
+          <div><div class="f1pk-kicker">Sponsor reward</div><strong>Free Bronze Starter Pack</strong></div>
+          <button type="button" id="fut-claim-free">Claim free pack ›</button>
+        </div>` : ""}
         <div class="f1pk-grid">
-          ${PACKS.map((p) => {
-            const canBuy = state.coins >= p.price;
-            return `
-            <div class="f1pk-card tier-${p.tier}">
-              <div class="f1pk-card-top">
-                <span class="f1pk-tier-tag">${esc(p.tag)}</span>
-                <span class="f1pk-card-cnt">3 DRIVERS • +30 TP</span>
-              </div>
-              <div class="f1pk-art-box">
-                <img src="${p.art}" alt="${esc(p.name)}" class="fut-pack-art" />
-              </div>
-              <div class="f1pk-card-name">${esc(p.name)}</div>
-              <div class="f1pk-odds-list">
-                ${p.odds.map((o) => `<div class="f1pk-odd-row"><span>${esc(o.label)}</span><strong>${esc(o.pct)}</strong></div>`).join("")}
-              </div>
-              <button type="button" class="f1pk-buy-btn ${canBuy ? "" : "disabled"}" data-buy-pack="${p.id}" ${canBuy ? "" : "disabled"}>
-                <span>OPEN PACK</span>
-                <span class="f1pk-price">${p.price.toLocaleString()} COINS</span>
+          ${PACKS.map((pack, i) => `
+            <section class="f1pk-card pack-${pack.id}" style="--delay:${60 * i}ms">
+              <div class="f1pk-card-top"><span>${pack.tag}</span><b>0${i + 1}</b></div>
+              <div class="f1pk-art-box">${packArt(pack)}</div>
+              <h3>${pack.name} Pack</h3>
+              <div class="f1pk-count">3 drivers &nbsp; / &nbsp; +30 TP</div>
+              ${packOddsTable(pack)}
+              <button type="button" class="f1pk-buy-btn" data-buy-pack="${pack.id}" ${state.coins < pack.price ? "disabled" : ""}>
+                <span>Open pack</span><strong>${pack.price.toLocaleString()} coins</strong>
               </button>
-            </div>
-          `;
-          }).join("")}
+            </section>
+          `).join("")}
         </div>
-      </div>
-    `;
+      </div>`;
 
+    const choice = document.getElementById("wk-pick");
+    choice.value = previewChoice;
+    choice.onchange = () => { previewChoice = choice.value; };
+    document.getElementById("wk-watch").onclick = () => showPreview(choice.value);
     const freeBtn = document.getElementById("fut-claim-free");
-    if (freeBtn) freeBtn.addEventListener("click", () => openPackWalkout("bronze", true));
-
-    contentEl.querySelectorAll("[data-wk-prev]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const kind = btn.dataset.wkPrev;
-        const icons = allCards.filter((c) => c.tier === "icon");
-        const goats = icons.filter((c) => c.baseOvr >= 97);
-        const heroes = allCards.filter((c) => c.tier === "hero");
-        const rares = allCards.filter((c) => c.tier === "rare");
-        const silvers = allCards.filter((c) => c.tier === "silver");
-        const bronzes = allCards.filter((c) => c.tier === "bronze");
-        const pick = (arr) => arr[Math.floor(Math.random() * arr.length)] || allCards[0];
-
-        if (kind === "goat") {
-          const star = pick(goats.length ? goats : icons);
-          openWalkoutTheater(PACKS[3], [star, pick(heroes), pick(rares)], 0, true);
-        } else if (kind === "icon") {
-          const nonGoatIcons = icons.filter((c) => c.baseOvr < 97);
-          openWalkoutTheater(PACKS[3], [pick(nonGoatIcons.length ? nonGoatIcons : icons), pick(rares), pick(silvers)], 0, true);
-        } else if (kind === "hero") {
-          openWalkoutTheater(PACKS[2], [pick(heroes), pick(silvers), pick(bronzes)], 0, true);
-        } else {
-          openWalkoutTheater(PACKS[2], [pick(rares), pick(silvers), pick(bronzes)], 0, true);
-        }
-      });
-    });
-
-    contentEl.querySelectorAll("[data-buy-pack]").forEach((btn) => {
-      btn.addEventListener("click", () => openPackWalkout(btn.dataset.buyPack, false));
+    if (freeBtn) freeBtn.onclick = () => openPackWalkout("bronze", true);
+    contentEl.querySelectorAll("[data-buy-pack]").forEach(btn => {
+      btn.onclick = () => openPackWalkout(btn.dataset.buyPack);
     });
   }
 
@@ -1728,9 +1545,7 @@
       </div>
     `;
 
-    document.getElementById("sign-cancel").addEventListener("click", () => {
-      packModal.classList.add("hidden");
-    });
+    document.getElementById("sign-cancel").addEventListener("click", closeCinemaModal);
 
     walkoutCard.querySelectorAll("[data-confirm-slot]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1746,41 +1561,8 @@
         if (sfx) sfx.win();
         addPoints(15, `Signed ${c.n}!`);
 
-        if (c.tier === "icon" || c.tier === "hero") {
-          playTieredSigningSequence(c, slot);
-          return;
-        }
-
-        if (c.tier === "rare") {
-          if (sfx) sfx.drsOpen();
-          packModal.classList.add("cinema-fullscreen");
-          walkoutCard.classList.remove("signing-mode");
-          walkoutCard.classList.add("cinema-mode");
-          walkoutCard.innerHTML = `
-            <div class="wk-theater" style="--wk-col:#4ea8de;">
-              <div class="wk-tunnel-bg revealed"></div>
-              <div class="wk-flare-pillar left on"></div>
-              <div class="wk-flare-pillar right on"></div>
-              <div class="wk-vignette"></div>
-              <canvas class="wk-fx-canvas" id="wk-sign-canvas"></canvas>
-              <div class="wk-ui-layer" style="justify-content:center;gap:18px;">
-                <div class="sign-stamp" style="border-color:#4ea8de;color:#9bc2ff;background:rgba(16,42,69,0.72);">🔵 OFFICIAL FIA SIGNING ANNOUNCED ✓</div>
-                <div style="width:255px;" id="sign-rare-card">${renderCardHtml(c, { flip: true })}</div>
-                <div class="dir-card-meta" style="color:#fff;font-size:15px;">
-                  Welcome to Your F1 Team, <strong>${esc(c.n)}</strong>!${slot !== "club" ? ` Assigned to <strong>${slot.toUpperCase()}</strong>.` : ""}
-                </div>
-                <button type="button" class="ctrl-btn primary" id="sign-done" style="padding:9px 22px;">Continue →</button>
-              </div>
-            </div>
-          `;
-          bindHoloTilt(document.getElementById("sign-rare-card"));
-          const fx = startWalkoutCanvas(document.getElementById("wk-sign-canvas"), "#4ea8de", 0.9, "tunnel");
-          fx.setWarp(0.4);
-          fx.burst(60, 1.05, true);
-          document.getElementById("sign-done").addEventListener("click", () => {
-            closeCinemaModal();
-            render();
-          });
+        if (fullWalkout(c) || c.tier === "rare") {
+          openWalkoutTheater(null, [getEffectiveCard(c.id)], { signing: slot });
           return;
         }
 
@@ -1804,94 +1586,8 @@
     });
   }
 
-  function playTieredSigningSequence(c, slot) {
-    clearWalkoutTimers();
-    const isGoat = c.baseOvr >= 97;
-    const isIcon = c.tier === "icon";
-    const hex = isIcon ? "#f5d061" : "#b855ff";
-    const modelImg = getWalkoutModelPath(c);
-    const span = c.yrs.length ? `${c.yrs[0]}–${c.yrs[c.yrs.length - 1]}` : "";
-    const fallback = helmetSvg(c.n, c.color);
-    const bannerTxt = isGoat
-      ? `👑 ${c.baseOvr} GOAT BLOCKBUSTER SIGNING!`
-      : isIcon
-      ? `👑 HISTORIC ICON SIGNING (${c.baseOvr} OVR)`
-      : `🟣 HERO SIGNING (${c.baseOvr} OVR)`;
-
-    packModal.classList.add("cinema-fullscreen");
-    walkoutCard.classList.remove("signing-mode");
-    walkoutCard.classList.add("cinema-mode");
-    walkoutCard.innerHTML = `
-      <div class="wk-theater ${isGoat ? "goat-mode" : ""}" id="wk-sign-theater" style="--wk-col:${hex};">
-        <div class="wk-tunnel-bg revealed" id="wk-tunnel-bg"></div>
-        <div class="wk-flare-pillar left on"></div>
-        <div class="wk-flare-pillar right on"></div>
-        <div class="wk-floor-glow"></div>
-        <div class="wk-vignette"></div>
-        <canvas class="wk-fx-canvas" id="wk-fx-canvas"></canvas>
-        <div class="wk-flash-overlay" id="wk-flash"></div>
-        <div class="wk-ui-layer">
-          <div style="width:100%;max-width:1280px;display:flex;justify-content:space-between;align-items:center;">
-            <h2 class="modal-title" style="margin:0;">${bannerTxt}</h2>
-            <button type="button" class="ctrl-btn primary" id="sign-done" style="padding:8px 18px;">Continue →</button>
-          </div>
-          <div class="walkout-stage">
-            <div class="wk-f1-streak"></div>
-            <div class="wk-hero-stage">
-              <div class="wk-holo-backdrop">
-                <div class="wk-holo-ovr">${c.baseOvr}</div>
-                <div class="wk-holo-name">${esc(c.n.split(" ").pop())}</div>
-              </div>
-              <div class="wk-hero-left-info">
-                <span class="wk-crest-badge">${slot === "club" ? "SIGNED TO CLUB" : `SIGNED AS ${slot.toUpperCase()}`}</span>
-                <div class="wk-hero-portrait-card">
-                  <img class="wk-hero-portrait-img" src="${esc(c.portrait || fallback)}" alt="${esc(c.n)}" onerror="this.src='${fallback}';" />
-                  <div>
-                    <div style="font-size:11px;font-weight:800;color:var(--wk-col);text-transform:uppercase;">${flagOf(c.nat)}${esc(c.nat)}</div>
-                    <div style="font-size:22px;font-weight:900;color:#fff;">${esc(c.n)}</div>
-                    <div style="font-size:12.5px;color:#ccc8d0;">${esc(c.lastTeam)} • ${esc(span)}</div>
-                  </div>
-                </div>
-                <div class="wk-hero-accolades">
-                  <div class="wk-acc-pill"><strong>${c.wdc}</strong><span>WDC</span></div>
-                  <div class="wk-acc-pill"><strong>${c.w}</strong><span>Wins</span></div>
-                  <div class="wk-acc-pill"><strong>${c.p}</strong><span>Podiums</span></div>
-                </div>
-              </div>
-              <div class="wk-hero-pedestal">
-                <div class="wk-pedestal-ring"></div>
-                <img src="${modelImg}" class="wk-driver-figure-cinema" alt="Signed Driver Model" />
-              </div>
-              <div class="wk-hero-card-slot" id="sign-spot-card">
-                ${renderCardHtml(c, { flip: true })}
-              </div>
-            </div>
-          </div>
-          <div class="walkout-tease">${esc(c.n.toUpperCase())} HAS SIGNED FOR YOUR F1 TEAM!</div>
-        </div>
-      </div>
-    `;
-    bindHoloTilt(document.getElementById("sign-spot-card"));
-    const fx = startWalkoutCanvas(document.getElementById("wk-fx-canvas"), hex, isGoat ? 1.9 : isIcon ? 1.5 : 1.2, "tunnel");
-    fx.setWarp(0.55);
-    fx.burst(isGoat ? 165 : 100, 1.35, true);
-    const fl = document.getElementById("wk-flash");
-    if (fl) { fl.classList.add("pop"); setTimeout(() => fl.classList.remove("pop"), 90); }
-    const th = document.getElementById("wk-sign-theater");
-    if (th) th.classList.add("screen-shake");
-    if (sfx) {
-      if (isGoat && sfx.goatThunder) sfx.goatThunder();
-      else if (sfx.walkoutDrop) sfx.walkoutDrop();
-    }
-
-    document.getElementById("sign-done").addEventListener("click", () => {
-      closeCinemaModal();
-      render();
-    });
-  }
-
   function openSellModal(id) {
-    if (state.club.length <= 2) return;
+    if (state.club.length <= 2 || !state.club.includes(id)) return;
     const c = getEffectiveCard(id);
     if (!c) return;
     clearWalkoutTimers();
@@ -1920,7 +1616,7 @@
     });
 
     document.getElementById("sell-confirm").addEventListener("click", () => {
-      if (state.club.length <= 2) return;
+      if (state.club.length <= 2 || !state.club.includes(id)) return;
       state.club = state.club.filter((x) => x !== id);
       if (state.d1 === id) state.d1 = state.club.find((x) => x !== state.d2) || state.club[0];
       if (state.d2 === id) state.d2 = state.club.find((x) => x !== state.d1) || state.club[0];
@@ -1968,18 +1664,19 @@
       walkoutTimers.push(setTimeout(() => {
         if (sfx && sfx.coinShower) sfx.coinShower();
         fx.spawnCoinShower(75);
+        fx.settle();
       }, 280));
 
       // Smooth rolling coin counter animation!
       const rollEl = document.getElementById("sale-coin-roll");
       const targetVal = c.sellVal;
       const startTs = performance.now();
-      const durMs = 950;
+      const durMs = reducedMotion.matches ? 1 : 950;
       const stepRoll = (now) => {
         const t = Math.min(1, (now - startTs) / durMs);
         const eased = 1 - Math.pow(1 - t, 3);
         if (rollEl) rollEl.textContent = `+${Math.round(targetVal * eased).toLocaleString()} 🪙`;
-        if (t < 1 && document.getElementById("sale-coin-roll")) {
+        if (t < 1 && rollEl?.isConnected) {
           requestAnimationFrame(stepRoll);
         }
       };
@@ -2093,6 +1790,7 @@
   // =========================================================
   let trainingTargetId = null;
   let campQuery = "";
+  let campPage = 0;
   let campSort = "ovr";
   let campFlashTs = 0;
 
@@ -2123,7 +1821,7 @@
       return `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(ang) * maxR).toFixed(1)}" y2="${(cy + Math.sin(ang) * maxR).toFixed(1)}" stroke="rgba(255,255,255,0.1)" stroke-width="1" />`;
     });
     const statPts = keys.map(([, v], i) => pt(i, v).map((n) => n.toFixed(1)).join(",")).join(" ");
-    const previewPts = keys.map(([, v], i) => pt(i, Math.min(99, v + Math.max(1, previewBoost))).map((n) => n.toFixed(1)).join(",")).join(" ");
+    const previewPts = keys.map(([, v], i) => pt(i, Math.min(99, v + previewBoost)).map((n) => n.toFixed(1)).join(",")).join(" ");
     const labels = keys.map(([k, v], i) => {
       const ang = -Math.PI / 2 + (i * Math.PI * 2) / 6;
       const lx = cx + Math.cos(ang) * (maxR + 22);
@@ -2142,29 +1840,14 @@
   }
 
   function renderClubTab() {
-    let owned = state.club.map((id) => getEffectiveCard(id)).filter(Boolean);
     if (!trainingTargetId || !state.club.includes(trainingTargetId)) {
       trainingTargetId = state.d1 || state.club[0];
     }
-    const q = norm(campQuery);
-    if (q) owned = owned.filter((c) => c.s.includes(q));
-    if (campSort === "sell") owned.sort((a, b) => b.sellVal - a.sellVal);
-    else if (campSort === "lineup") {
-      owned.sort((a, b) => {
-        const aIn = a.id === state.d1 ? 2 : a.id === state.d2 ? 1 : 0;
-        const bIn = b.id === state.d1 ? 2 : b.id === state.d2 ? 1 : 0;
-        return bIn - aIn || b.ovr - a.ovr;
-      });
-    } else {
-      owned.sort((a, b) => b.ovr - a.ovr);
-    }
-
     const trTarget = trainingTargetId ? getEffectiveCard(trainingTargetId) : null;
     const d1Card = state.d1 ? getEffectiveCard(state.d1) : null;
     const d2Card = state.d2 ? getEffectiveCard(state.d2) : null;
-    const tierColMap = { icon: "#f5d061", hero: "#b855ff", rare: "#4ea8de", silver: "#c4cdd4", bronze: "#d48c46" };
-    const tcCol = trTarget ? tierColMap[trTarget.tier] || "#38d9c0" : "#38d9c0";
-    const isFlash = Date.now() - campFlashTs < 650;
+    const tcCol = trTarget ? presentation(trTarget).color : "#38d9c0";
+    const isFlash = !reducedMotion.matches && Date.now() - campFlashTs < 650;
 
     const CAMP_TRAITS = [
       { name: "Quali Ace", icon: "⏱", desc: "+4 QUA — faster Flying Laps" },
@@ -2175,8 +1858,7 @@
 
     let heroLabHtml = "";
     if (trTarget) {
-      const modelImg = getWalkoutModelPath(trTarget);
-      const fallback = helmetSvg(trTarget.n, trTarget.color);
+      const fallback = helmetSvg(trTarget);
       const bpm = Math.round(138 + (99 - trTarget.stats.awn) * 0.45);
       const gForce = (4.2 + (trTarget.ovr - 60) * 0.035).toFixed(1);
       const reactMs = Math.max(155, Math.round(245 - (trTarget.stats.qua - 60) * 2.1));
@@ -2194,11 +1876,11 @@
             </div>
             <div class="tc-model-stage">
               <img class="tc-portrait-pip" src="${esc(trTarget.portrait || fallback)}" alt="${esc(trTarget.n)}" onerror="this.src='${fallback}';" />
-              <img class="tc-model-img" src="${modelImg}" alt="${esc(trTarget.n)} 3D Model" />
+              ${kitArt.suit(trTarget, "tc-model-img")}
             </div>
             <div style="text-align:center;z-index:4;">
-              <div style="font-size:16px;font-weight:900;color:#fff;">${flagOf(trTarget.nat)}${esc(trTarget.n)}</div>
-              <div style="font-size:11px;color:var(--text-secondary);">${esc(trTarget.lastTeam)} • Simulator Boost: <strong style="color:#ffe066;">+${trTarget.boost}/5</strong></div>
+              <div style="font-size:16px;font-weight:900;color:#fff;">${kitArt.flag(trTarget.nat)} ${esc(trTarget.n)}</div>
+              <div style="font-size:11px;color:var(--text-secondary);">${esc(kitArt.get(trTarget).team)} · SIM <strong style="color:#ffe066;">+${trTarget.boost}/5</strong></div>
             </div>
             <div class="tc-bio-strip">
               <div class="tc-bio-cell"><strong>${bpm}</strong><span>Sim BPM</span></div>
@@ -2208,7 +1890,7 @@
           </div>
 
           <div class="tc-radar-col">
-            <div style="font-size:11px;font-weight:900;letter-spacing:0.12em;text-transform:uppercase;color:${tcCol};">📡 Live Telemetry Radar</div>
+            <div style="font-size:11px;font-weight:900;letter-spacing:0.12em;text-transform:uppercase;color:${tcCol};">Driver stats</div>
             ${buildHexRadarSvg(trTarget.stats, tcCol, trTarget.boost < 5 ? 1 : 0)}
             <div style="font-size:11px;color:var(--text-secondary);text-align:center;">
               ${trTarget.trait ? `⭐ Active Trait: <strong style="color:#ffe066;">${esc(trTarget.trait)}</strong>` : "No Academy Trait unlocked yet"}
@@ -2218,10 +1900,11 @@
           <div class="tc-drills-col">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
               <div>
-                <h3 style="font-size:16px;margin:0;">🏋️ F1 Driver Performance Lab</h3>
-                <small style="color:var(--text-secondary);">Switch driver below or click any Pit-Bay card to upgrade stats &amp; unlock Traits.</small>
+                <h3 style="font-size:16px;margin:0;">Driver training</h3>
+                <small style="color:var(--text-secondary);">Train with points or coins. One trait can be active at a time.</small>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="rw-mini-btn" id="tr-walkout">▶ Walkout</button>
                 ${d1Card ? `<button type="button" class="rw-mini-btn ${trTarget.id === state.d1 ? "active" : ""}" data-train="${state.d1}">D1: ${esc(d1Short)}</button>` : ""}
                 ${d2Card ? `<button type="button" class="rw-mini-btn ${trTarget.id === state.d2 ? "active" : ""}" data-train="${state.d2}">D2: ${esc(d2Short)}</button>` : ""}
                 ${trTarget.id !== state.d1 && trTarget.id !== state.d2 ? `<button type="button" class="rw-mini-btn" data-set-d1="${trTarget.id}">Set D1</button><button type="button" class="rw-mini-btn" data-set-d2="${trTarget.id}">Set D2</button>` : ""}
@@ -2283,18 +1966,29 @@
         list.sort((a, b) => b.ovr - a.ovr);
       }
 
+      const pageSize = 12;
+      const pages = Math.ceil(list.length / pageSize);
+      campPage = Math.max(0, Math.min(campPage, pages - 1));
+      const pager = document.getElementById("tc-pages");
+      pager.innerHTML = pages > 1 ? `<button type="button" class="rw-mini-btn" aria-label="Previous drivers" ${!campPage ? "disabled" : ""}>‹</button>
+        ${campPage + 1} / ${pages}
+        <button type="button" class="rw-mini-btn" aria-label="Next drivers" ${campPage === pages - 1 ? "disabled" : ""}>›</button>` : "";
+      pager.querySelectorAll("button").forEach((btn, i) => btn.onclick = () => {
+        campPage += i ? 1 : -1;
+        renderCampBench();
+      });
       if (!list.length) {
         benchEl.innerHTML = `<div class="fut-empty-state">No club drivers match "${esc(campQuery)}".</div>`;
         return;
       }
 
-      benchEl.innerHTML = list
+      benchEl.innerHTML = list.slice(campPage * pageSize, (campPage + 1) * pageSize)
         .map((c) => {
           const isSel = trTarget && trTarget.id === c.id;
           const isD1 = state.d1 === c.id;
           const isD2 = state.d2 === c.id;
-          const bayCol = tierColMap[c.tier] || "#38d9c0";
-          const fb = helmetSvg(c.n, c.color);
+          const bayCol = presentation(c).color;
+          const fb = helmetSvg(c);
           const ledCls = isD1 ? "" : isD2 ? "d2" : "res";
           const ledTxt = isD1 ? "ACTIVE D1" : isD2 ? "ACTIVE D2" : "RESERVE";
           const traitObj = c.trait ? CAMP_TRAITS.find((t) => t.name === c.trait) : null;
@@ -2303,13 +1997,13 @@
           <div class="tc-bay-pod ${isSel ? "selected" : ""}" data-select-camp="${c.id}" style="--bay-col:${bayCol};">
             <div class="tc-bay-top">
               <span class="tc-led-status"><span class="tc-led-dot ${ledCls}"></span>${ledTxt}</span>
-              <span style="font-size:13px;font-weight:900;color:${bayCol};">${c.ovr} <small style="font-size:9px;opacity:0.8;">${c.tier.toUpperCase()}</small></span>
+              <span style="font-size:13px;font-weight:900;color:${bayCol};">${c.ovr} <small style="font-size:9px;opacity:0.8;">${rarityOf(c).toUpperCase()}</small></span>
             </div>
             <div class="tc-bay-main">
-              <img class="tc-bay-avatar" src="${esc(c.portrait || fb)}" alt="${esc(c.n)}" onerror="this.src='${fb}';" />
+              <img decoding="async" loading="lazy" class="tc-bay-avatar" src="${esc(c.portrait || fb)}" alt="${esc(c.n)}" onerror="this.src='${fb}';" />
               <div style="min-width:0;flex:1;">
-                <div style="font-size:12.5px;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${flagOf(c.nat)}${esc(c.n)}</div>
-                <div style="font-size:10.5px;color:#b8b6c4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.lastTeam)} • ${c.w}W / ${c.wdc} WDC</div>
+                <div style="font-size:12.5px;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${kitArt.flag(c.nat)} ${esc(c.n)}</div>
+                <div style="font-size:10.5px;color:#b8b6c4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(kitArt.get(c).team)} • ${c.w}W / ${c.wdc} WDC</div>
               </div>
             </div>
             <div class="tc-mini-stats">
@@ -2350,6 +2044,7 @@
           trainingTargetId = wrap.dataset.selectCamp;
           if (sfx && sfx.gtHover) sfx.gtHover();
           render();
+          if (innerWidth < 1050) contentEl.querySelector(".tc-hero-lab").scrollIntoView({block:"start"});
         });
       });
       root.querySelectorAll("[data-set-d1]").forEach((btn) => {
@@ -2381,6 +2076,7 @@
           e.stopPropagation();
           trainingTargetId = btn.dataset.train;
           render();
+          if (innerWidth < 1050) contentEl.querySelector(".tc-hero-lab").scrollIntoView({block:"start"});
         });
       });
       root.querySelectorAll("[data-sell]").forEach((btn) => {
@@ -2396,11 +2092,12 @@
       <div class="cq-card tc-bench-card" style="max-width:100%;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;flex-shrink:0;">
           <div>
-            <h3 style="font-size:14px;margin:0;">🏟️ Live Academy Pit-Bay Bench (${state.club.length} Drivers)</h3>
-            <small style="color:var(--text-secondary);">Live telemetry bays — click any bay to load driver into the Performance Lab above.</small>
+            <h3 style="font-size:14px;margin:0;">Team roster · ${state.club.length}</h3>
+            <small style="color:var(--text-secondary);">Select a driver to train or assign a race seat.</small>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <input id="camp-search" type="text" value="${esc(campQuery)}" placeholder="Filter squad..." style="padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.16);background:rgba(0,0,0,0.4);color:#fff;font-size:12px;" />
+            <div class="tc-pages" id="tc-pages"></div>
+            <input aria-label="Search roster" id="camp-search" type="text" value="${esc(campQuery)}" placeholder="Filter squad..." style="padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.16);background:rgba(0,0,0,0.4);color:#fff;font-size:12px;" />
             <select id="camp-sort" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.16);background:rgba(16,16,22,0.9);color:#fff;font-size:12px;">
               <option value="ovr" ${campSort === "ovr" ? "selected" : ""}>Sort: Highest OVR</option>
               <option value="lineup" ${campSort === "lineup" ? "selected" : ""}>Sort: Active Lineup</option>
@@ -2416,14 +2113,19 @@
 
     const cSearch = document.getElementById("camp-search");
     if (cSearch) cSearch.addEventListener("input", () => {
+      campPage = 0;
       campQuery = cSearch.value;
       renderCampBench();
     });
     const cSort = document.getElementById("camp-sort");
     if (cSort) cSort.addEventListener("change", () => {
+      campPage = 0;
       campSort = cSort.value;
       renderCampBench();
     });
+
+    const replayBtn = document.getElementById("tr-walkout");
+    if (replayBtn) replayBtn.onclick = () => showPreview(trTarget.id);
 
     const bTp = document.getElementById("tr-boost-tp");
     if (bTp) bTp.addEventListener("click", () => {
@@ -2469,7 +2171,7 @@
   }
 
   // =========================================================
-  // TAB 5: 60FPS F1 PIT WALL SIMULATOR (18/24 LAPS, SC/VSC/RED FLAG,
+  // TAB 5: F1 PIT WALL SIMULATOR (12/16 LAPS, SC/VSC/RED FLAG,
   //        INTERACTIVE RADIO DECISIONS, ERS, TEAM ORDERS & FULL-GRID DNFS)
   // =========================================================
   const TYRES = {
@@ -2689,7 +2391,66 @@
     }
   }
 
+  function radioLabel() {
+    if (state.radio === false) return "Radio off";
+    return localStorage.getItem("f1_paddock_sound_v1") === "off" ? "Radio muted" : "Radio on";
+  }
+  document.getElementById("btn-sound")?.addEventListener("click", () => {
+    setTimeout(() => {
+      const btn = document.getElementById("rw-comms");
+      if (btn) btn.lastChild.data = " " + radioLabel();
+    }, 0);
+  });
+
+  function radio(id, importance) {
+    if (state.radio !== false && activeTab === "season" && !viewFutEl.classList.contains("hidden")) {
+      weekend.transmit(id, importance);
+    }
+  }
+
+  function applyCompetition() {
+    const level = rw.level = weekend.difficulty(state, computeTeamOvr());
+    for (const car of rw.cars) {
+      if (car.isPlayer) continue;
+      const development = level.index === 3 ? Math.min(5, (state.season - 1) * 2) : 0;
+      const rating = car.base + level.bonus + development;
+      car.qua = rating + car.driverSkill;
+      car.rac = rating + car.driverSkill;
+      car.tyrStat = car.wetStat = car.awnStat = car.ersStat = rating;
+    }
+  }
+
+  function startProcedure() {
+    if (rw?.phase !== "grid_ready" || weekend.active) return;
+    weekend.play("launch", rw.level, "", radio, startLiveRace);
+  }
+
+  function startShiftChallenge(car) {
+    rw.shiftCar = car;
+    setRacePaused(true);
+    const rival = rw.cars.some(c => !c.isPlayer && !c.dnf && c.laps > car.laps && c.laps - car.laps < .065);
+    weekend.play(rival ? "duel" : "charge", rw.level, esc(car.short), radio, result => {
+      rw.shiftCar = null;
+      rw.shiftDone = true;
+      car.laps += result.delta / 76;
+      car.ers = Math.min(100, car.ers + (result.hits || 0) * 6);
+      if (result.call) radio(result.call);
+      pushRaceLog(car.short + " · " + result.text, "radio");
+      setRacePaused(false);
+    });
+  }
+
+  function maybeChallenge() {
+    if (rw.shiftDone || rw.paused || rw.flag !== "GREEN" || rw.leaderLap < Math.ceil(rw.totalLaps * .38)
+        || rw.leaderLap >= rw.totalLaps - 1 || rw.lastRadioLap === rw.leaderLap) return;
+    const available = rw.cars.filter(c => c.isPlayer && !c.dnf && c.inPitTimer <= 0 &&
+      (!c.pitQueue || c.pitLap > rw.leaderLap));
+    if (available.length) startShiftChallenge(available.sort((a,b) => a.ers - b.ers)[0]);
+  }
+
   function initRaceWeekend() {
+    weekend.cancel();
+    weekend.silence();
     stopRaceLoop();
     stopMinigameLoop();
     clearOverlayHost();
@@ -2734,6 +2495,7 @@
       logs: [],
       pitWindow: null,
       pitQueueModals: [],
+      boxBusyUntil: 0,
       activeRadio: null,
       lastRadioLap: -4,
       triggeredRadios: new Set(),
@@ -2806,14 +2568,14 @@
           makeCar({
             key: dn, isPlayer: false, name: dn, short: dn.split(" ").pop().slice(0, 3).toUpperCase(),
             team: ai.team, color: ai.color,
-            qua: ai.rating + (idx === 0 ? 2 : -1),
-            rac: ai.rating + (idx === 0 ? 2 : -1),
-            tyrStat: ai.rating, wetStat: ai.rating, awnStat: ai.rating, ersStat: ai.rating,
+            base: ai.rating, driverSkill: idx === 0 ? 2 : -1,
+            offset: (idx ? 1 : -1) + Math.floor(Math.random() * 2),
             tyre: defT,
           })
         );
       });
     });
+    applyCompetition();
   }
 
   function finalizeQualifying(skillBonusD1 = 0, skillBonusD2 = 0) {
@@ -3155,11 +2917,17 @@
         tracePath.style.strokeDashoffset = `${pathTotalLen}`;
       }
 
+      let lastUpdate = -Infinity;
+      const progFill = document.getElementById("f1tv-prog-fill");
       const tickBroadcast = (now) => {
+        if (now - lastUpdate < (isAct0 ? 32 : 85)) {
+          rwBroadcastRaf = requestAnimationFrame(tickBroadcast);
+          return;
+        }
+        lastUpdate = now;
         const elapsed = now - startTs;
         const pct = Math.min(1, elapsed / dur);
-        const progFill = document.getElementById("f1tv-prog-fill");
-        if (progFill) progFill.style.width = `${Math.round(pct * 100)}%`;
+        if (progFill) progFill.style.transform = "scaleX(" + pct + ")";
 
         if (isAct0 && rw && rw.trackLut) {
           const lapFrac = (pct * 1.25) % 1;
@@ -3186,8 +2954,8 @@
           const straightness = Math.max(0, Math.min(1, (dotP / mag + 1) * 0.5));
           const simSpd = Math.round(105 + Math.pow(straightness, 2.2) * 218);
           const simGear = Math.max(2, Math.min(8, Math.round(2 + Math.pow(straightness, 1.8) * 6)));
-          if (spdEl) spdEl.innerHTML = `${simSpd} <span style="font-size:11px;color:#9ba1b2;">KM/H</span>`;
-          if (gearEl) gearEl.textContent = String(simGear);
+          if (spdEl) spdEl.firstChild.data = simSpd + " ";
+          setText(gearEl, String(simGear));
 
           if (sec1) sec1.classList.toggle("lit-1", lapFrac < 0.34);
           if (sec2) sec2.classList.toggle("lit-2", lapFrac >= 0.34 && lapFrac < 0.67);
@@ -3336,11 +3104,14 @@
       if (needle) needle.style.left = `${q.cursor}%`;
       const pct = Math.min(100, Math.round(q.prog * 100));
       const progTxt = document.getElementById("rw-quali-prog-txt");
-      if (progTxt) progTxt.textContent = `${pct}% • ${rw.circuit.short}`;
+      setText(progTxt, `${pct}% • ${rw.circuit.short}`);
       const lapTxt = document.getElementById("rw-lap-text");
-      if (lapTxt) lapTxt.textContent = `FLYING LAP ${pct}%`;
+      setText(lapTxt, `FLYING LAP ${pct}%`);
 
-      drawRadarCanvas(now);
+      if (!q.lastPaint || now - q.lastPaint >= 32) {
+        drawRadarCanvas(now);
+        q.lastPaint = now;
+      }
 
       if (q.prog >= 1.0) {
         finalizeQualifying(q.apexBonus, q.apexBonus * 0.65);
@@ -3386,7 +3157,7 @@
     finalizeQualifying(0, 0);
   }
 
-  function startLiveRace() {
+  function startLiveRace(result = {auto:true, delta:0, text:"Driver control"}) {
     if (!rw || rw.phase !== "grid_ready") return;
     const d1 = rw.cars.find((c) => c.key === "D1");
     const d2 = rw.cars.find((c) => c.key === "D2");
@@ -3399,12 +3170,21 @@
     rw.paused = false;
     rw.activeRadio = null;
     pushRaceLog(`🔴 LIGHTS OUT at ${rw.circuit.short}! ${rw.totalLaps} Laps • Min ${rw.mandatoryStops} Pit${rw.mandatoryStops > 1 ? "s" : ""} & 2 Dry Compounds.`, "fia");
-    if (sfx) sfx.lightsOut();
+    if (result.auto) sfx?.lightsOut();
+    for (const car of rw.cars) {
+      if (car.isPlayer) car.laps += result.delta / 76;
+      else {
+        car.laps += (Math.random() - .5) * .011;
+        weekend.pace(car, rw, 0);
+      }
+    }
+    pushRaceLog("START · " + result.text, "radio");
     renderSeasonTab();
-    startRaceLoop();
+    radio(result.call || "go");
   }
 
   function getSortedCars() {
+    if (rw.phase === "finished") return rw.cars.slice();
     return rw.cars.slice().sort((a, b) => {
       if (a.dnf && !b.dnf) return 1;
       if (!a.dnf && b.dnf) return -1;
@@ -3424,11 +3204,13 @@
   }
 
   function openRadioDecision(cfg) {
-    if (!rw || rw.activeRadio || rw.phase !== "racing") return;
+    if (!rw || rw.phase !== "racing") return;
+    if (rw.activeRadio && cfg.sound !== "red") return;
     if (rw.pitWindow) {
-      // Wait if pit stop modal is currently open by queueing? Or keep pit modal first.
+      if (cfg.sound === "red") rw.pendingFlag = cfg;
       return;
     }
+    if (cfg.call) radio(cfg.call, 2);
     rw.activeRadio = cfg;
     rw.paused = true;
     rw.lastRadioLap = rw.leaderLap;
@@ -3450,21 +3232,24 @@
       maybeOpenNextPitModal();
       return;
     }
-    rw.paused = Boolean(keepPaused);
-    const pBtn = document.getElementById("rw-pause");
-    if (pBtn) pBtn.textContent = rw.paused ? "▶ Resume" : "⏸ Pause";
+    setRacePaused(Boolean(keepPaused));
     syncPitWallButtons();
     updateRaceLiveDOM();
+  }
+
+  function pitWindowWidth() {
+    return Math.min(44, rw.level.window + (state.rd.pit - 1) * 1.6);
   }
 
   function resolvePitStopMinigame() {
     if (!rw || !rw.pitWindow || rw.pitWindow.resolved) return;
     const pw = rw.pitWindow;
     pw.resolved = true;
+    radio("release", 2);
     stopMinigameLoop();
 
     const cur = pw.cursor;
-    const greenWidth = Math.min(44, 28 + (state.rd.pit - 1) * 1.6);
+    const greenWidth = pitWindowWidth();
     const greenLeft = (100 - greenWidth) / 2;
     const distFromCenter = Math.abs(cur - 50);
     const target = rw.cars.find((x) => x.key === pw.carKey);
@@ -3472,16 +3257,16 @@
     let resText = "Standard 2.9s Stop";
     let resCls = "res-slow";
     if (distFromCenter <= greenWidth * 0.28 && target && !target.dnf) {
-      target.laps += 0.036;
-      resText = "Purple 1.9s Stop (-1.8s gained)";
+      target.laps += 1 / 76;
+      resText = "Purple 1.9s Stop (1.0s gained)";
       resCls = "res-perfect";
-      pushRaceLog(`⚡ PURPLE 1.9s PIT STOP for ${target.short}! (-1.8s gained)`, "pit");
+      pushRaceLog(`⚡ PURPLE 1.9s PIT STOP for ${target.short}! (1.0s gained)`, "pit");
       if (sfx) sfx.drsOpen();
     } else if (cur >= greenLeft && cur <= greenLeft + greenWidth && target && !target.dnf) {
-      target.laps += 0.022;
-      resText = "Clean 2.3s Stop (-1.1s gained)";
+      target.laps += .6 / 76;
+      resText = "Clean 2.3s Stop (0.6s gained)";
       resCls = "res-good";
-      pushRaceLog(`🔧 Clean 2.3s pit stop for ${target.short}! (-1.1s gained)`, "pit");
+      pushRaceLog(`🔧 Clean 2.3s pit stop for ${target.short}! (0.6s gained)`, "pit");
       if (sfx) sfx.correct();
     } else {
       pushRaceLog(`🔧 Standard 2.9s pit stop for ${pw.carShort}.`, "pit");
@@ -3497,28 +3282,34 @@
       resEl.style.display = "block";
     }
 
-    rwMinigameTimer = setTimeout(() => {
-      rwMinigameTimer = null;
-      if (!rw) return;
-      rw.pitWindow = null;
-      clearOverlayHost();
-      if (rw.pitQueueModals && rw.pitQueueModals.length && rw.phase === "racing") {
-        maybeOpenNextPitModal();
-        return;
-      }
-      rw.paused = false;
-      const pBtn = document.getElementById("rw-pause");
-      if (pBtn) pBtn.textContent = "⏸ Pause";
-      syncPitWallButtons();
-      updateRaceLiveDOM();
-    }, 750);
+    rwMinigameTimer = setTimeout(completePit, 750);
+  }
+
+  function completePit() {
+    rwMinigameTimer = null;
+    if (!rw) return;
+    rw.pitWindow = null;
+    clearOverlayHost();
+    if (rw.pendingFlag) {
+      const flag = rw.pendingFlag;
+      rw.pendingFlag = null;
+      openRadioDecision(flag);
+      return;
+    }
+    if (rw.pitQueueModals && rw.pitQueueModals.length && rw.phase === "racing") {
+      maybeOpenNextPitModal();
+      return;
+    }
+    setRacePaused(false);
+    syncPitWallButtons();
+    updateRaceLiveDOM();
   }
 
   function renderPitStopOverlay() {
     const host = document.getElementById("rw-radio-host");
     if (!host || !rw || !rw.pitWindow || rw.phase !== "racing") return;
     const pw = rw.pitWindow;
-    const greenWidth = Math.min(44, 28 + (state.rd.pit - 1) * 1.6);
+    const greenWidth = pitWindowWidth();
     const greenLeft = (100 - greenWidth) / 2;
     const tyreInfo = TYRES[pw.tyre] || TYRES.M;
 
@@ -3558,7 +3349,7 @@
       }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
-      pw.cursor += pw.dir * dt * 115;
+      pw.cursor += pw.dir * dt * (92 + rw.level.index * 9);
       if (pw.cursor >= 100) { pw.cursor = 100; pw.dir = -1; }
       else if (pw.cursor <= 0) { pw.cursor = 0; pw.dir = 1; }
       const needle = document.getElementById("rw-pit-needle");
@@ -3572,6 +3363,7 @@
     if (!rw || rw.phase !== "racing" || rw.activeRadio || rw.pitWindow) return;
     if (!rw.pitQueueModals || !rw.pitQueueModals.length) return;
     rw.pitWindow = rw.pitQueueModals.shift();
+    radio("box", 2);
     rw.paused = true;
     const pBtn = document.getElementById("rw-pause");
     if (pBtn) pBtn.textContent = "▶ Resume";
@@ -3623,8 +3415,7 @@
   function triggerRedFlagRestart() {
     const d1 = rw.cars.find((x) => x.key === "D1");
     const d2 = rw.cars.find((x) => x.key === "D2");
-    const isWet = rw.wetness >= 30;
-    const defaultT = rw.wetness >= 68 ? "W" : isWet ? "I" : "S";
+    const defaultT = rw.wetness >= 68 ? "W" : rw.wetness >= 30 ? "I" : "S";
 
     // Bunch all active cars tightly for standing restart
     const active = getSortedCars().filter((c) => !c.dnf);
@@ -3635,6 +3426,7 @@
       c.pitQueue = null;
       c.damage = "none";
       if (!c.isPlayer) {
+        c.stops = Math.max(c.stops, 1);
         c.tyre = defaultT;
         c.compoundsUsed.add(defaultT);
         c.wear = 0;
@@ -3690,6 +3482,7 @@
     if (severity === "red" && Math.random() < 0.14 && !rw.triggeredRadios.has("redflag")) {
       rw.triggeredRadios.add("redflag");
       rw.flag = "RED";
+      radio("red", 3);
       rw.flagSector = sector;
       pushRaceLog(`🚩 RED FLAG! Heavy barrier damage in Sector ${sector} — race suspended!`, "fia");
       triggerRedFlagRestart();
@@ -3698,6 +3491,7 @@
 
     if (severity === "sc" || (severity === "red" && rw.flag === "GREEN")) {
       rw.flag = "SC";
+      radio("sc", 3);
       rw.flagLapsLeft = 2 + (Math.random() < 0.45 ? 1 : 0);
       rw.flagSector = sector;
       const leader = getSortedCars().find((c) => !c.dnf);
@@ -3748,6 +3542,7 @@
       }
     } else if (rw.flag === "GREEN") {
       rw.flag = "VSC";
+      radio("vsc", 3);
       rw.flagLapsLeft = 1.6;
       rw.flagSector = sector;
       pushRaceLog(`⚠️ VIRTUAL SAFETY CAR (VSC) in Sector ${sector}! Pit loss reduced ~40%!`, "fia");
@@ -3773,7 +3568,7 @@
       const boxLap2 = Math.min(rw.totalLaps - 1, boxLap1 + 1);
       const intensityTxt = peak >= 65 ? "MODERATE-TO-HEAVY RAIN" : "LIGHT PASSING RAIN";
       openRadioDecision({
-        badge: "🌧️ WEATHER RADAR ALERT",
+        badge: "🌧️ WEATHER RADAR ALERT", call: "rain",
         color: "#4ea8de",
         sound: "radio",
         title: `Rain Approaching on Lap ${rs}! (${intensityTxt})`,
@@ -3824,7 +3619,7 @@
       rw.triggeredRadios.add("dry_cross");
       const nextL = Math.min(rw.totalLaps - 1, curLap + 1);
       openRadioDecision({
-        badge: "☀️ DRYING TRACK CROSSOVER",
+        badge: "☀️ DRYING TRACK CROSSOVER", call: "dry",
         color: "#f5d061",
         sound: "radio",
         title: "Dry Racing Line Emerging! Switch Back to Slicks?",
@@ -3867,7 +3662,7 @@
       if (Math.abs(gap) > 0.004 && Math.abs(gap) < 0.045 && behind.wear + 12 < ahead.wear) {
         rw.triggeredRadios.add("teammate_battle");
         openRadioDecision({
-          badge: `🎧 ${behind.short} TEAM RADIO`,
+          badge: `🎧 ${behind.short} TEAM RADIO`, call: "swap",
           color: "#b855ff",
           sound: "radio",
           title: `"I'm much faster than ${ahead.short} on these tyres!"`,
@@ -3877,7 +3672,7 @@
               title: `🔁 Team Order: Swap Positions (${ahead.short} lets ${behind.short} pass)`,
               sub: "Clean swap on the next straight — zero time lost battling",
               action: () => {
-                ahead.order = "swap";
+                rw.teamOrder = "swap";
                 pushRaceLog(`🎧 PIT WALL: "${ahead.short}, let ${behind.short} through — different strategies!"`, "radio");
               },
             },
@@ -3885,7 +3680,7 @@
               title: "🏁 Free to Race (Keep it clean!)",
               sub: "No team orders — let your drivers settle it on track",
               action: () => {
-                ahead.order = "free"; behind.order = "free";
+                rw.teamOrder = "free";
                 pushRaceLog("🎧 PIT WALL: Free to race, keep it clean!", "radio");
               },
             },
@@ -3893,7 +3688,8 @@
               title: "✋ Hold Positions (Save Tyres & Bring Points Home)",
               sub: "Both cars switch to Hold & Balanced to avoid any collision risk",
               action: () => {
-                ahead.order = "hold"; behind.order = "hold";
+                rw.teamOrder = "hold";
+                ahead.pace = behind.pace = "balanced";
                 pushRaceLog("🎧 PIT WALL: Hold positions, bring both cars home safely.", "radio");
               },
             },
@@ -3922,7 +3718,8 @@
     }
 
     const basePitLoss = rw.flag === "SC" ? 0.11 : rw.flag === "VSC" ? 0.15 : Math.max(0.18, 0.26 - (state.rd.pit - 1) * 0.009);
-    const totalLoss = basePitLoss + repairPenalty + (isDoubleStack ? 0.045 : 0);
+    const aiLoss = rw.flag === "SC" || rw.flag === "VSC" ? basePitLoss : .268 - .013 * rw.level.index;
+    const totalLoss = (car.isPlayer ? basePitLoss : aiLoss) + repairPenalty + (isDoubleStack ? 1.5 / 76 : 0);
     car.laps -= totalLoss;
     car.inPitTimer = 2.6;
 
@@ -3948,6 +3745,12 @@
     }
   }
 
+  const paceMap = {
+    save: { speed: -0.62, wear: 0.62, risk: 0.32 },
+    balanced: { speed: 0, wear: 1.0, risk: 1.0 },
+    push: { speed: 0.85, wear: 1.48, risk: 1.65 },
+  };
+
   function stepRaceSim(dtRealSec) {
     if (!rw || rw.phase !== "racing" || rw.paused) return;
     const simDt = dtRealSec * rw.speedMult;
@@ -3970,6 +3773,8 @@
         rw.flagLapsLeft = 0;
         if (old === "SC" || old === "VSC") {
           pushRaceLog(`🟢 GREEN FLAG! ${old === "SC" ? "Safety Car in this lap — racing resumed!" : "VSC ending — full pace!"}`, "fia");
+          radio("green", 2);
+          for (const car of rw.cars) if (!car.isPlayer) weekend.pace(car, rw, rw.leaderLap - 1);
           if (sfx) sfx.drsOpen();
         }
       }
@@ -3999,11 +3804,7 @@
       }
     }
 
-    const sortedBefore = getSortedCars();
-    const leaderCar = sortedBefore.find((c) => !c.dnf);
-
-    // Track whether a player car already pitted on this exact lap (for double-stack check)
-    let playerPittedThisTick = false;
+    let safetyOrder;
 
     for (const c of rw.cars) {
       if (c.dnf) {
@@ -4018,7 +3819,7 @@
 
       // Simplified, responsive ERS battery: auto-recharges when OFF, huge boost when ON!
       let ersPaceBoost = 0;
-      if (c.ersMode === "overtake" && c.ers > 2) {
+      if (c.ersMode === "overtake" && c.ers > 2 && rw.flag === "GREEN") {
         c.ers = Math.max(0, c.ers - 26 * lapFracPerSec * simDt);
         ersPaceBoost = 1.25 + (c.ersStat - 75) * 0.015;
       } else {
@@ -4027,12 +3828,6 @@
         if (c.ersMode === "overtake" && c.ers <= 2) c.ersMode = "auto";
       }
 
-      // Pace & wear modifiers
-      const paceMap = {
-        save: { speed: -0.62, wear: 0.62, risk: 0.32 },
-        balanced: { speed: 0, wear: 1.0, risk: 1.0 },
-        push: { speed: 0.85, wear: 1.48, risk: 1.65 },
-      };
       const pm = paceMap[c.pace] || paceMap.balanced;
       if (c.isPlayer && rw.teamOrder === "hold") c.order = "hold";
       else if (c.isPlayer && rw.teamOrder === "free") c.order = "free";
@@ -4045,7 +3840,7 @@
       c.wear = Math.min(100, c.wear + Math.max(1.8, wearRatePerLap) * lapFracPerSec * simDt);
 
       // Pace calculation (realistic crossover curves!)
-      const wearPen = c.wear > 72 ? (c.wear - 72) * 0.11 : c.wear > 48 ? (c.wear - 48) * 0.022 : 0;
+      const wearPen = c.wear > 72 ? 0.528 + (c.wear - 72) * 0.11 : c.wear > 48 ? (c.wear - 48) * 0.022 : 0;
       let weatherPen = 0;
       if (rw.wetness >= 30 && (c.tyre === "S" || c.tyre === "M" || c.tyre === "H")) {
         weatherPen = ((rw.wetness - 22) / 78) * (tSpec.wetPenalty * 0.72);
@@ -4066,7 +3861,8 @@
         speedMul = 0.62;
       } else if (rw.flag === "SC") {
         // Under Full Safety Car, cars smoothly bunch up behind the Safety Car!
-        const rankIdx = sortedBefore.indexOf(c);
+        safetyOrder ??= getSortedCars();
+        const rankIdx = safetyOrder.indexOf(c);
         const targetLap = rw.scLapPos - (rankIdx + 1) * 0.012;
         if (c.laps < targetLap - 0.025) speedMul = 0.78;
         else if (c.laps > targetLap) speedMul = 0.48;
@@ -4089,26 +3885,16 @@
         c.lapStartTime = rw.raceTimeSec;
         c.completedLaps = newLapInt;
 
-        // Execute scheduled pit stop ONLY on the exact chosen pitLap (never early!)
+        if (!c.isPlayer && newLapInt < rw.totalLaps) {
+          c.pitQueue = weekend.strategy(c, rw, newLapInt);
+        }
         if (c.pitQueue && newLapInt < rw.totalLaps && (!c.pitLap || newLapInt >= c.pitLap)) {
-          const dbl = c.isPlayer && playerPittedThisTick;
-          if (c.isPlayer) playerPittedThisTick = true;
+          // Adjacent arrivals may share a pit box across simulation ticks.
+          const dbl = c.isPlayer && rw.raceTimeSec < rw.boxBusyUntil;
+          if (c.isPlayer) rw.boxBusyUntil = rw.raceTimeSec + 2.6 * BASE_LAP_SEC / 76;
           executePitStop(c, newLapInt, dbl);
         }
-
-        // AI pit strategy & ERS decisions
-        if (!c.isPlayer && newLapInt < rw.totalLaps - 1) {
-          if (rw.wetness >= 36 && (c.tyre === "S" || c.tyre === "M" || c.tyre === "H")) {
-            c.pitQueue = rw.wetness >= 70 ? "W" : "I";
-          } else if (rw.wetness <= 14 && (c.tyre === "I" || c.tyre === "W")) {
-            c.pitQueue = rw.totalLaps - newLapInt <= 7 ? "S" : "M";
-          } else if (c.wear >= 68 || (rw.flag === "SC" && c.wear >= 38 && c.stops < rw.mandatoryStops)) {
-            c.pitQueue = c.compoundsUsed.has("M") ? (rw.totalLaps - newLapInt <= 7 ? "S" : "H") : "M";
-          } else if (newLapInt >= rw.totalLaps - 3 && c.stops < rw.mandatoryStops) {
-            c.pitQueue = c.compoundsUsed.has("S") ? "M" : "S";
-          }
-          c.ersMode = c.ers > 75 && Math.random() < 0.35 ? "overtake" : c.ers < 25 ? "harvest" : "auto";
-        }
+        if (!c.isPlayer) weekend.pace(c, rw, newLapInt);
 
         // Realistic per-lap Mistake / Damage / DNF checks (scaled to realistic F1 rates: ~1-3 DNFs per GP!)
         if (rw.flag === "GREEN" && newLapInt >= 2 && newLapInt < rw.totalLaps) {
@@ -4148,7 +3934,7 @@
               rw.triggeredRadios.add(`dmg_${c.key}`);
               c.damage = "wing";
               openRadioDecision({
-                badge: `🔧 ${c.short} DAMAGE ALERT`,
+                badge: `🔧 ${c.short} DAMAGE ALERT`, call: "damage",
                 color: "#ff6b35",
                 sound: "radio",
                 title: `${c.name} Reports Front Wing Endplate Damage!`,
@@ -4179,6 +3965,8 @@
       }
     }
 
+    let leaderCar;
+    for (const c of rw.cars) if (!c.dnf && (!leaderCar || c.laps > leaderCar.laps)) leaderCar = c;
     // Update leader lap & trigger strategic pit-wall radios
     if (leaderCar) {
       const nextLeaderLap = Math.min(rw.totalLaps, Math.max(1, Math.floor(leaderCar.laps) + 1));
@@ -4186,6 +3974,8 @@
         rw.leaderLap = nextLeaderLap;
         if (rw.leaderLap <= rw.totalLaps) {
           checkStrategicRadios(rw.leaderLap);
+          maybeChallenge();
+          if (rw.leaderLap === rw.totalLaps) radio("last");
         }
       }
       // Race finish check when leader completes totalLaps (or all player cars DNF)
@@ -4197,26 +3987,55 @@
     }
   }
 
+  // Paint changing car positions separately from the track. CSS sizes the
+  // layers together, so no frame needs to measure layout or rescale the map.
+  let radar = null;
+  function releaseRadar() {
+    radar?.observer.disconnect();
+    radar = null;
+  }
+
   function drawRadarCanvas(nowTs) {
     const canvas = document.getElementById("rw-radar-canvas");
     if (!canvas || !rw) return;
-    // Keep internal canvas resolution synced to displayed box so 2D circuit is never stretched/squashed
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width > 40 && rect.height > 40) {
-      const targetW = Math.round(rect.width);
-      const targetH = Math.round(rect.height);
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
-      }
+    if (canvas !== radar?.canvas) {
+      releaseRadar();
+      const observer = new ResizeObserver(() => {
+        if (radar?.canvas !== canvas || !canvas.isConnected) return;
+        radar.resize = true;
+        if (rw?.phase !== "racing" || rw.paused) drawRadarCanvas(performance.now());
+      });
+      radar = { canvas, observer, base: document.getElementById("rw-track"), resize: true };
+      observer.observe(canvas);
     }
-    const ctx = canvas.getContext("2d");
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
+    const {base} = radar;
+    if (radar.resize) {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!w || !h) return;
+      const scale = Math.min(1.5, devicePixelRatio || 1, Math.sqrt((lowFx ? 550000 : 1050000) / (w * h)));
+      const width = Math.max(1, Math.round(w * scale)), height = Math.max(1, Math.round(h * scale));
+      if (canvas.width !== width || canvas.height !== height) {
+        for (const layer of [base, canvas]) {
+          layer.width = width;
+          layer.height = height;
+        }
+        radar.style = null;
+      }
+      radar.resize = false;
+    }
+    const w = canvas.width, h = canvas.height;
+    const style = rw.flag + (rw.wetness >= 28 ? "-wet" : "");
+    if (style !== radar.style) {
+      radar.style = style;
+      radar.map = drawTrack(base.getContext("2d"), w, h);
+    }
+    drawCars(canvas.getContext("2d"), nowTs, w, h, radar.map);
+  }
 
+  function drawTrack(ctx, w, h) {
+    ctx.clearRect(0, 0, w, h);
     const lut = rw.trackLut;
-    const pad = 26;
+    const pad = Math.max(28, Math.min(54, h * .09));
     const spanX = Math.max(1, lut.maxX - lut.minX);
     const spanY = Math.max(1, lut.maxY - lut.minY);
     const scale = Math.min((w - pad * 2) / spanX, (h - pad * 2) / spanY);
@@ -4274,10 +4093,16 @@
     ctx.fillRect(tx(sx), ty(sy), 5, 5);
     ctx.restore();
 
-    // Draw all 20 cars (AI first, then Player D1/D2 on top so they're always crystal clear!)
-    const sorted = getSortedCars();
-    const p1 = sorted.find((c) => !c.dnf);
+    return {tx, ty};
+  }
 
+  function drawCars(ctx, nowTs, w, h, {tx, ty}) {
+    ctx.clearRect(0, 0, w, h);
+    const lut = rw.trackLut;
+    let p1;
+    for (const car of rw.cars) if (!car.dnf && (!p1 || car.laps > p1.laps)) p1 = car;
+
+    let firstTag = null;
     const drawCarDot = (car) => {
       const [rx, ry] = sampleTrack(lut, car.laps);
       const px = tx(rx);
@@ -4311,8 +4136,6 @@
         ctx.beginPath();
         ctx.arc(px, py, 7, 0, Math.PI * 2);
         ctx.fillStyle = car.color;
-        ctx.shadowColor = car.color;
-        ctx.shadowBlur = 12;
         ctx.fill();
         ctx.lineWidth = 2;
         ctx.strokeStyle = "#ffffff";
@@ -4322,17 +4145,21 @@
         ctx.shadowBlur = 0;
         ctx.font = "900 10px Inter, sans-serif";
         const tag = `${car.key}:${car.short}`;
-        const tw = ctx.measureText(tag).width + 10;
+        const tw = car.tagWidth ??= Math.ceil(ctx.measureText(tag).width) + 10;
         ctx.fillStyle = "rgba(10,12,18,0.88)";
         ctx.strokeStyle = car.color;
         ctx.lineWidth = 1.2;
+        const x = Math.max(tw / 2, Math.min(w - tw / 2, px));
+        const crowded = firstTag && Math.abs(firstTag.x - x) < tw + 3 && Math.abs(firstTag.y - py) < 21;
+        const y = crowded ? py + 11 : py - 26;
+        firstTag = { x, y: py };
         ctx.beginPath();
-        ctx.roundRect ? ctx.roundRect(px - tw / 2, py - 24, tw, 15, 4) : ctx.rect(px - tw / 2, py - 24, tw, 15);
+        ctx.roundRect ? ctx.roundRect(x - tw / 2, y, tw, 15, 4) : ctx.rect(x - tw / 2, y, tw, 15);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = "#ffffff";
         ctx.textAlign = "center";
-        ctx.fillText(tag, px, py - 13);
+        ctx.fillText(tag, x, y + 11);
         ctx.restore();
       } else {
         ctx.save();
@@ -4362,8 +4189,8 @@
       }
     };
 
-    rw.cars.filter((c) => !c.isPlayer).forEach(drawCarDot);
-    rw.cars.filter((c) => c.isPlayer).forEach(drawCarDot);
+    for (const car of rw.cars) if (!car.isPlayer) drawCarDot(car);
+    for (const car of rw.cars) if (car.isPlayer) drawCarDot(car);
 
     // Physical Flashing Safety Car on track!
     if (rw.flag === "SC") {
@@ -4390,206 +4217,97 @@
     }
 
     // Animated diagonal rain streaks when wet!
-    if (rw.wetness >= 18) {
+    if (rw.wetness >= 18 && !lowFx && !reducedMotion.matches) {
       const rainAlpha = Math.min(0.65, (rw.wetness - 12) / 110);
       ctx.save();
       ctx.strokeStyle = `rgba(145, 205, 255, ${rainAlpha.toFixed(2)})`;
       ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      const elapsed = Math.min(3, (nowTs - (radar.rainTime || nowTs)) / 33);
+      radar.rainTime = nowTs;
       for (const drop of rw.rainDrops) {
         if (!rw.paused) {
-          drop.y += drop.spd * 0.025;
-          drop.x -= drop.spd * 0.008;
+          drop.y += drop.spd * 0.025 * elapsed;
+          drop.x -= drop.spd * 0.008 * elapsed;
           if (drop.y > 1) { drop.y = -0.05; drop.x = Math.random(); }
           if (drop.x < 0) drop.x = 1;
         }
         const dx = drop.x * w;
         const dy = drop.y * h;
-        ctx.beginPath();
         ctx.moveTo(dx, dy);
         ctx.lineTo(dx - drop.len * 0.35, dy + drop.len);
-        ctx.stroke();
       }
+      ctx.stroke();
       ctx.restore();
     }
-    // Live 60fps Reactive Fullscreen Race Backdrop (Weather, Storm Lightning, SC Strobes, ERS Speed Lines!)
-    drawStageBackdropCanvas(nowTs);
   }
 
-  // Reactive 60fps Fullscreen Race Stage Background Renderer
-  const stageParticles = Array.from({ length: 75 }, () => ({
-    x: Math.random(),
-    y: Math.random(),
-    len: 12 + Math.random() * 28,
-    spd: 0.6 + Math.random() * 0.9,
-    side: Math.random() < 0.5 ? 0 : 1,
-  }));
-  let stageLightningAlpha = 0;
-
-  function drawStageBackdropCanvas(nowTs) {
-    const canvas = document.getElementById("f1-live-stage-canvas");
-    const moodEl = document.getElementById("f1-stage-mood");
-    if (!canvas || canvas.classList.contains("hidden") || !rw) return;
-
-    const targetW = Math.max(640, Math.round(window.innerWidth));
-    const targetH = Math.max(400, Math.round(window.innerHeight));
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
-    }
-    const ctx = canvas.getContext("2d");
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
-
-    const d1 = rw.cars.find((x) => x.key === "D1");
-    const d2 = rw.cars.find((x) => x.key === "D2");
-    const anyErs = rw.phase === "racing" && ((d1 && !d1.dnf && d1.ersMode === "overtake") || (d2 && !d2.dnf && d2.ersMode === "overtake"));
-    const anyPush = rw.phase === "racing" && ((d1 && !d1.dnf && d1.pace === "push") || (d2 && !d2.dnf && d2.pace === "push"));
-
-    // Update CSS atmospheric mood tint smoothly
-    if (moodEl) {
-      const cls = ["f1-stage-mood"];
-      if (rw.phase === "finished") cls.push("mood-finish");
-      else if (rw.wetness >= 45) cls.push("mood-wet");
-      else if (rw.wetness >= 16) cls.push("mood-damp");
-      else cls.push("mood-dry");
-      if (rw.flag === "RED") cls.push("mood-red");
-      else if (rw.flag === "SC" || rw.flag === "VSC" || rw.flag === "YELLOW") cls.push("mood-sc");
-      else if (anyErs) cls.push("mood-ers");
-      moodEl.className = cls.join(" ");
-    }
-
-    const activeMotion = rw.phase === "racing" && !rw.paused ? rw.speedMult : rw.phase === "quali_live" ? 1.4 : 0.35;
-
-    // 1) Reactive Weather: Full-Viewport Slanted Rain & Storm Lightning
-    if (rw.wetness >= 16) {
-      const intensity = Math.min(1, (rw.wetness - 12) / 75);
-      const count = Math.floor(24 + intensity * 50);
-      ctx.save();
-      ctx.strokeStyle = `rgba(155, 215, 255, ${(0.18 + intensity * 0.42).toFixed(2)})`;
-      ctx.lineWidth = 1.2 + intensity * 0.8;
-      for (let i = 0; i < count; i++) {
-        const p = stageParticles[i];
-        p.y += p.spd * 0.018 * Math.max(0.4, Math.min(2.2, activeMotion));
-        p.x -= p.spd * 0.005 * Math.max(0.4, Math.min(2.2, activeMotion));
-        if (p.y > 1.05) { p.y = -0.05; p.x = Math.random(); }
-        if (p.x < -0.05) p.x = 1.05;
-        const rx = p.x * w;
-        const ry = p.y * h;
-        ctx.beginPath();
-        ctx.moveTo(rx, ry);
-        ctx.lineTo(rx - p.len * 0.28, ry + p.len);
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      if (rw.wetness >= 58 && rw.phase === "racing" && !rw.paused && Math.random() < 0.004) {
-        stageLightningAlpha = 0.28;
-      }
-      if (stageLightningAlpha > 0.005) {
-        ctx.fillStyle = `rgba(190, 225, 255, ${stageLightningAlpha.toFixed(3)})`;
-        ctx.fillRect(0, 0, w, h);
-        stageLightningAlpha *= 0.86;
-      }
-    }
-
-    // 2) Reactive High-Speed Telemetry Streaks on Sides (Dry/ERS/Push/Quali!)
-    if (rw.phase === "racing" || rw.phase === "quali_live") {
-      const streakCol =
-        rw.flag === "SC" || rw.flag === "VSC" ? "rgba(255, 212, 59, 0.34)" :
-        rw.flag === "RED" ? "rgba(255, 65, 65, 0.42)" :
-        anyErs ? "rgba(0, 229, 255, 0.45)" :
-        anyPush ? "rgba(255, 95, 75, 0.32)" :
-        "rgba(255, 255, 255, 0.14)";
-      const streakCount = anyErs ? 26 : anyPush || rw.phase === "quali_live" ? 18 : 10;
-      ctx.save();
-      ctx.strokeStyle = streakCol;
-      ctx.lineWidth = anyErs ? 2.2 : 1.5;
-      for (let i = 0; i < streakCount; i++) {
-        const p = stageParticles[stageParticles.length - 1 - i];
-        p.x -= p.spd * (anyErs ? 0.022 : 0.01) * Math.max(0.3, Math.min(2.2, activeMotion));
-        if (p.x < -0.15) { p.x = 1.12; p.y = Math.random(); }
-        const sx = p.x * w;
-        const sy = p.y * h;
-        const slen = (anyErs ? 110 : 60) * p.spd;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(sx + slen, sy);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // 3) Live Glowing D1 Telemetry Beacon Gliding Around Giant Background Circuit!
-    if (rw.trackLut && d1 && !d1.dnf && (rw.phase === "racing" || rw.phase === "quali_live")) {
-      const [bx, by] = sampleTrack(rw.trackLut, d1.laps);
-      const scale = Math.min(w, h) / 1000;
-      const gx = (w - 1000 * scale) / 2 + bx * scale;
-      const gy = (h - 1000 * scale) / 2 + by * scale;
-      const glowCol = anyErs ? "#00e5ff" : rw.flag === "SC" ? "#ffd43b" : "#38d9c0";
-      ctx.save();
-      const grad = ctx.createRadialGradient(gx, gy, 2, gx, gy, 42);
-      grad.addColorStop(0, glowCol);
-      grad.addColorStop(1, "transparent");
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(gx, gy, 42, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // 4) Chequered Flag Golden Sparks Celebration
-    if (rw.phase === "finished") {
-      ctx.save();
-      for (let i = 0; i < 32; i++) {
-        const p = stageParticles[i];
-        p.y -= p.spd * 0.005;
-        if (p.y < -0.05) { p.y = 1.05; p.x = Math.random(); }
-        ctx.fillStyle = i % 2 === 0 ? "rgba(245, 208, 97, 0.55)" : "rgba(255, 255, 255, 0.45)";
-        ctx.beginPath();
-        ctx.arc(p.x * w, p.y * h, 2.2 + (i % 3), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
+  function setRacePaused(value) {
+    rw.paused = value;
+    const button = document.getElementById("rw-pause");
+    if (button) button.textContent = value ? "▶ Resume" : "⏸ Pause";
+    if (value) stopRaceLoop();
+    else if (!rwRafId) startRaceLoop();
   }
 
   function startRaceLoop() {
     stopRaceLoop();
+    if (rw.paused || document.hidden) return;
     rwLastFrameTs = performance.now();
     rwLastHudTs = 0;
-    const tick = (nowTs) => {
-      if (!rw || rw.phase !== "racing") {
-        stopRaceLoop();
-        return;
+    let lastPaint = 0;
+    const tick = (now) => {
+      rwRafId = null;
+      if (rw?.phase !== "racing" || rw.paused || activeTab !== "season" || document.hidden) return;
+      // Substeps keep pit entry, flags and lap timing independent of refresh
+      // rate. Discard long stalls instead of jumping through several corners.
+      let dt = Math.min(.18, Math.max(0, (now - rwLastFrameTs) / 1000));
+      rwLastFrameTs = now;
+      while (dt > 0 && !rw.paused && rw.phase === "racing") {
+        const part = Math.min(dt, .05 / rw.speedMult);
+        stepRaceSim(part);
+        dt -= part;
       }
-      const viewFut = document.getElementById("view-fut");
-      const isHidden = !viewFut || viewFut.classList.contains("hidden") || activeTab !== "season";
-      const dt = Math.min(0.08, Math.max(0.001, (nowTs - rwLastFrameTs) / 1000));
-      rwLastFrameTs = nowTs;
-
-      if (!isHidden) {
-        stepRaceSim(dt);
-        if (rw && rw.phase === "racing") {
-          drawRadarCanvas(nowTs);
-          if (nowTs - rwLastHudTs >= 210) {
-            rwLastHudTs = nowTs;
-            updateRaceLiveDOM();
-          }
-        }
+      if (rw.phase !== "racing") return;
+      const interval = reducedMotion.matches ? 50 : lowFx ? 1000 / 30 : 1000 / 60;
+      if (now - lastPaint >= interval - .8 || rw.paused) {
+        lastPaint = Math.max(lastPaint + interval, now - interval * .4);
+        drawRadarCanvas(now);
       }
-      if (rw && rw.phase === "racing") {
-        rwRafId = requestAnimationFrame(tick);
+      if (now - rwLastHudTs >= 250 || rw.paused) {
+        rwLastHudTs = now;
+        updateRaceLiveDOM();
       }
+      if (!rw.paused && !rwRafId) rwRafId = requestAnimationFrame(tick);
     };
     rwRafId = requestAnimationFrame(tick);
   }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!rw || activeTab !== "season" || viewFutEl.classList.contains("hidden")) return;
+    if (document.hidden) weekend.suspend();
+    if (rw.phase === "racing") {
+      if (document.hidden) stopRaceLoop();
+      else if (rw.shiftCar) startShiftChallenge(rw.shiftCar);
+      else if (!rw.paused) startRaceLoop();
+    }
+  });
 
   document.addEventListener("keydown", (e) => {
     const viewFut = document.getElementById("view-fut");
     const futVisible = viewFut && !viewFut.classList.contains("hidden");
     const inInput = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
 
+    if (futVisible && !packModal.classList.contains("hidden") && e.key === "Tab") {
+      const targets = [...packModal.querySelectorAll("button:not(:disabled), a[href]")].filter(el => el.getClientRects().length);
+      const first = targets[0], last = targets[targets.length - 1];
+      if (first && (!packModal.contains(document.activeElement) ||
+          document.activeElement === (e.shiftKey ? first : last))) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+      return;
+    }
     if (e.code === "Escape") {
       if (settingsModal && !settingsModal.classList.contains("hidden")) {
         e.preventDefault();
@@ -4607,6 +4325,7 @@
           document.getElementById("sell-cancel") ||
           document.getElementById("leg-close") ||
           document.getElementById("wk-close") ||
+          document.getElementById("wk-skip") ||
           document.getElementById("sign-done") ||
           document.getElementById("sell-done");
         if (dismissBtn) {
@@ -4617,7 +4336,8 @@
       }
     }
 
-    if (!futVisible || inInput || activeTab !== "season" || !rw) return;
+    if (!futVisible || inInput || activeTab !== "season" || !rw || weekend.active || e.repeat ||
+        !settingsModal.classList.contains("hidden")) return;
 
     if (e.code === "Space" || e.code === "Enter") {
       if (rw.phase === "racing" && rw.pitWindow && !rw.pitWindow.resolved) {
@@ -4634,9 +4354,7 @@
 
     if (e.code === "Space" && rw.phase === "racing" && !rw.activeRadio && !rw.pitWindow) {
       e.preventDefault();
-      rw.paused = !rw.paused;
-      const pBtn = document.getElementById("rw-pause");
-      if (pBtn) pBtn.textContent = rw.paused ? "▶ Resume" : "⏸ Pause";
+      setRacePaused(!rw.paused);
     }
   });
 
@@ -4651,7 +4369,7 @@
 
     clearOverlayHost();
 
-    // Enforce real F1 mandatory pit & 2-dry-compound rules (+25s FIA penalty!)
+    // Use the same seconds per lap as the timing tower.
     rw.cars.forEach((c) => {
       if (c.dnf) {
         c.finalScore = -999 + c.laps;
@@ -4660,10 +4378,11 @@
       const dryCompounds = [...c.compoundsUsed].filter((t) => t === "S" || t === "M" || t === "H").length;
       let pen = 0;
       if (c.stops < rw.mandatoryStops) {
-        pen += 0.42;
-        c.penaltyText = `+25s (Missed mandatory ${rw.mandatoryStops}-stop)`;
+        const seconds = 25 * (rw.mandatoryStops - c.stops);
+        pen += seconds / 76;
+        c.penaltyText = `+${seconds}s (Missed mandatory stop)`;
       } else if (!rw.hadWetTrack && dryCompounds < 2) {
-        pen += 0.42;
+        pen += 25 / 76;
         c.penaltyText = "+25s (Used only 1 dry compound)";
       }
       c.finalScore = c.laps - pen;
@@ -4673,6 +4392,7 @@
     });
 
     rw.cars.sort((a, b) => b.finalScore - a.finalScore);
+    radio(rw.cars[0].isPlayer && !rw.cars[0].dnf ? "win" : "flag", 4);
 
     const ptsTable = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
     rw.cars.forEach((c, idx) => {
@@ -5024,6 +4744,7 @@
   }
 
   function renderSeasonHub() {
+    releaseRadar();
     const standingsWcc = Object.entries(state.wccPts || {}).sort((a, b) => b[1] - a[1]);
     const standingsWdc = getWdcStandings();
     const c1 = getEffectiveCard(state.d1);
@@ -5236,7 +4957,7 @@
       if (ersBtn) {
         const isOn = car.ersMode === "overtake";
         ersBtn.classList.toggle("active-ers", isOn);
-        ersBtn.textContent = isOn ? "ERS ON" : "ERS OFF";
+        setText(ersBtn, isOn ? "ERS ON" : "ERS OFF");
       }
       contentEl.querySelectorAll(`[data-box^="${k}:"]`).forEach((b) => b.classList.toggle("active-pit", b.dataset.box === `${k}:${car.pitQueue}`));
     });
@@ -5291,6 +5012,37 @@
     </div>`;
   }
 
+  function setText(el, text) {
+    if (!el || el.textContent === text) return;
+    if (el.firstChild?.nodeType === 3 && el.childNodes.length === 1) el.firstChild.data = text;
+    else el.textContent = text;
+  }
+
+  function updateTower(tower, sorted) {
+    // Keep each driver's row and its child nodes for the entire race.
+    sorted.forEach((car, i) => {
+      const row = car.row;
+      if (!row) return;
+      if (tower.children[i] !== row) tower.insertBefore(row, tower.children[i]);
+      const [pos, , , delta, tyre, gap] = row.children;
+      row.classList.toggle("car-dnf", !!car.dnf);
+      row.classList.toggle("is-fl", !car.dnf && rw.fastestLap.key === car.key);
+      setText(pos, car.dnf ? "—" : String(i + 1));
+      const change = car.dnf ? 0 : car.gridPos - i - 1;
+      delta.classList.toggle("rw-delta-up", change > 0);
+      delta.classList.toggle("rw-delta-dn", change < 0);
+      setText(delta, change > 0 ? "▲" + change : change < 0 ? "▼" + -change : "·");
+      if (tyre.firstElementChild.textContent !== car.tyre) {
+        tyre.firstElementChild.className = "f1-tyre-ring tyre-" + car.tyre;
+        setText(tyre.firstElementChild, car.tyre);
+      }
+      setText(tyre.lastElementChild, car.dnf ? "" : Math.round(100 - car.wear) + "%");
+      gap.classList.toggle("in-box", car.inPitTimer > 0);
+      setText(gap, car.dnf ? "OUT" : car.inPitTimer > 0 ? "PIT" : i === 0 ? "Interval" :
+        "+" + Math.max(.001, (sorted[i - 1].laps - car.laps) * 76).toFixed(3));
+    });
+  }
+
   function updateRaceLiveDOM() {
     if (!rw || rw.phase !== "racing") return;
     if (seasonScreen !== "weekend") return;
@@ -5303,9 +5055,9 @@
     const weatherTxt = wetPct >= 62 ? "HEAVY RAIN" : wetPct >= 26 ? "WET" : wetPct >= 14 ? "DAMP" : "DRY";
 
     const lapEl = document.getElementById("rw-lap-text");
-    if (lapEl) lapEl.textContent = `${rw.leaderLap} / ${rw.totalLaps}`;
+    if (lapEl) setText(lapEl, `${rw.leaderLap} / ${rw.totalLaps}`);
     const wEl = document.getElementById("rw-live-weather");
-    if (wEl) wEl.textContent = `${weatherTxt} ${wetPct}%`;
+    if (wEl) setText(wEl, `${weatherTxt} ${wetPct}%`);
 
     const flagEl = document.getElementById("rw-flag-banner");
     if (flagEl) {
@@ -5317,13 +5069,13 @@
         RED: { cls: "flag-red", txt: "RED FLAG" },
       };
       const fm = flagMap[rw.flag] || flagMap.GREEN;
-      flagEl.className = `f1-flag-pill ${fm.cls}`;
-      flagEl.textContent = fm.txt;
+      if (!flagEl.classList.contains(fm.cls)) flagEl.className = "f1-flag-pill " + fm.cls;
+      setText(flagEl, fm.txt);
     }
     const flInfo = document.getElementById("rw-fl-info");
     if (flInfo) {
       if (rw.fastestLap.driver) {
-        flInfo.textContent = `FL ${rw.fastestLap.driver}`;
+        setText(flInfo, `FL ${rw.fastestLap.driver}`);
         flInfo.style.display = "inline-block";
       } else {
         flInfo.style.display = "none";
@@ -5334,10 +5086,12 @@
       b.classList.toggle("now", Number(b.dataset.fclap) === rw.leaderLap);
     });
 
-    syncFutBackdrop();
-
+    const weatherBand = rw.wetness >= 28 ? 2 : rw.wetness >= 25 ? 1 : 0;
+    if (rw.weatherBand !== weatherBand) {
+      rw.weatherBand = weatherBand;
+      syncFutBackdrop();
+    }
     const sorted = getSortedCars();
-    const leader = sorted.find((c) => !c.dnf) || sorted[0];
     const d1Car = rw.cars.find((x) => x.key === "D1");
     const d2Car = rw.cars.find((x) => x.key === "D2");
     const doubleStack =
@@ -5353,12 +5107,12 @@
       const idx = sorted.indexOf(car);
       const rank = car.dnf ? "OUT" : `P${idx + 1}`;
       const posEl = document.getElementById(`rw-pos-${car.key}`);
-      if (posEl) posEl.textContent = rank;
+      if (posEl) setText(posEl, rank);
 
       const gapEl = document.getElementById(`rw-gaps-${car.key}`);
       if (gapEl) {
         if (car.dnf) {
-          gapEl.textContent = `RETIRED — ${car.dnf}`;
+          setText(gapEl, `RETIRED — ${car.dnf}`);
         } else {
           const aheadCar = idx > 0 && !sorted[idx - 1].dnf ? sorted[idx - 1] : null;
           const behindCar = idx < sorted.length - 1 && !sorted[idx + 1].dnf ? sorted[idx + 1] : null;
@@ -5366,13 +5120,23 @@
           const bTxt = behindCar ? `BEHIND +${Math.max(0.1, (car.laps - behindCar.laps) * 76).toFixed(1)}s ${behindCar.short}` : "LAST";
           const wearPerLapEst = Math.max(3, (TYRES[car.tyre]?.wearPerLap || 7) * (car.pace === "push" ? 1.4 : car.pace === "save" ? 0.65 : 1));
           const lapsLeft = Math.max(0, Math.floor((82 - car.wear) / wearPerLapEst));
-          gapEl.innerHTML = `<span>${esc(aTxt)} | ${esc(bTxt)}</span><span style="color:${lapsLeft <= 2 ? "#ff6b6b" : "#9da1b0"};">~${lapsLeft}L LIFE</span>`;
+          setText(gapEl.firstElementChild, aTxt + " | " + bTxt);
+          setText(gapEl.lastElementChild, "~" + lapsLeft + "L LIFE");
+          gapEl.lastElementChild.style.color = lapsLeft <= 2 ? "#ff6b6b" : "#9da1b0";
         }
       }
 
       const grip = Math.max(0, Math.round(100 - car.wear));
       const gripEl = document.getElementById(`rw-grip-${car.key}`);
-      if (gripEl) gripEl.innerHTML = `<span class="f1-tyre-ring tyre-${car.tyre}" style="width:15px;height:15px;font-size:8.5px;">${car.tyre}</span> ${grip}%`;
+      if (gripEl) {
+        const ring = gripEl.firstElementChild;
+        if (ring.textContent !== car.tyre) {
+          ring.className = "f1-tyre-ring tyre-" + car.tyre;
+          setText(ring, car.tyre);
+        }
+        const label = " " + grip + "%";
+        if (gripEl.lastChild.data !== label) gripEl.lastChild.data = label;
+      }
       const barEl = document.getElementById(`rw-bar-${car.key}`);
       if (barEl) {
         barEl.style.width = `${grip}%`;
@@ -5381,25 +5145,25 @@
 
       const ersPct = Math.round(car.ers);
       const ersValEl = document.getElementById(`rw-ers-val-${car.key}`);
-      if (ersValEl) ersValEl.textContent = `${ersPct}%`;
+      if (ersValEl) setText(ersValEl, `${ersPct}%`);
       const ersBarEl = document.getElementById(`rw-ers-bar-${car.key}`);
       if (ersBarEl) ersBarEl.style.width = `${ersPct}%`;
 
       const stopEl = document.getElementById(`rw-stops-${car.key}`);
       if (stopEl) {
         if (car.dnf) {
-          stopEl.textContent = `OUT: ${car.dnf}`;
+          setText(stopEl, `OUT: ${car.dnf}`);
           stopEl.style.color = "#ff5c5c";
         } else {
           const dryCount = [...car.compoundsUsed].filter((t) => t === "S" || t === "M" || t === "H").length;
           const stopsOk = car.stops >= rw.mandatoryStops;
           const compOk = rw.hadWetTrack || dryCount >= 2;
           const ok = stopsOk && compOk;
-          stopEl.textContent = ok
+          setText(stopEl, ok
             ? `OK ${car.stops}/${rw.mandatoryStops} STOPS`
             : !stopsOk
             ? `REQ ${car.stops}/${rw.mandatoryStops} PIT`
-            : `NEED 2ND COMPOUND`;
+            : `NEED 2ND COMPOUND`);
           stopEl.style.color = ok ? "#2ecc71" : "#ffd43b";
         }
       }
@@ -5409,19 +5173,19 @@
       const lapValEl = document.getElementById(`rw-pitlap-${car.key}`);
       if (lapValEl) {
         const effLap = car.pitLap || rw.leaderLap;
-        lapValEl.textContent = car.pitQueue
+        setText(lapValEl, car.pitQueue
           ? (effLap <= rw.leaderLap ? `NOW L${rw.leaderLap}` : `END L${effLap}`)
-          : `L${effLap}`;
+          : `L${effLap}`);
       }
 
       const rejoinEl = document.getElementById(`rw-rejoin-${car.key}`);
       if (rejoinEl) {
-        if (car.dnf) rejoinEl.textContent = "RETIRED";
+        if (car.dnf) setText(rejoinEl, "RETIRED");
         else if (car.pitQueue) {
           const effLap = car.pitLap || rw.leaderLap;
-          rejoinEl.textContent = `BOX L${effLap} -> ${TYRES[car.pitQueue].name} (EST ${estimateRejoinPos(car)})`;
+          setText(rejoinEl, `BOX L${effLap} -> ${TYRES[car.pitQueue].name} (EST ${estimateRejoinPos(car)})`);
         } else {
-          rejoinEl.textContent = `EST REJOIN ${estimateRejoinPos(car)}${car.damage !== "none" ? " • WING DMG" : ""}`;
+          setText(rejoinEl, `EST REJOIN ${estimateRejoinPos(car)}${car.damage !== "none" ? " • WING DMG" : ""}`);
         }
       }
 
@@ -5438,7 +5202,7 @@
     const toastEl = document.getElementById("rw-broadcast-toast");
     if (toastEl) {
       if (rw.toast && rw.toast.ttl > 0) {
-        toastEl.textContent = rw.toast.text;
+        setText(toastEl, rw.toast.text);
         toastEl.style.display = "block";
       } else {
         toastEl.style.display = "none";
@@ -5447,12 +5211,11 @@
     syncPitWallButtons();
 
     const towerEl = document.getElementById("rw-timing-tower");
-    if (towerEl) {
-      towerEl.innerHTML = sorted.map((car, i) => buildTimingTowerRow(car, i, sorted, leader, "racing")).join("");
-    }
+    if (towerEl) updateTower(towerEl, sorted);
 
     const logEl = document.getElementById("rw-log-feed");
-    if (logEl) {
+    if (logEl && rw.lastLog !== rw.logs[0]) {
+      rw.lastLog = rw.logs[0];
       logEl.innerHTML = rw.logs
         .slice(0, 12)
         .map((l) => `<div class="rw-log-item log-${l.type || "info"}">${esc(l.text)}</div>`)
@@ -5577,6 +5340,13 @@
     `;
     };
 
+    const assist = rw.phase === "pre_quali" ? `
+      <label class="gp-difficulty">Rivals
+        <select id="rw-difficulty" title="Auto uses completed Grands Prix, team OVR and titles. Fixed levels stay selected until you change them.">
+          <option value="auto" ${rw.level.auto ? "selected" : ""}>Auto · ${weekend.difficulty({...state, raceDifficulty:"auto"}, computeTeamOvr()).name}</option>
+          ${weekend.levels.map(l => `<option ${!rw.level.auto && rw.level.name === l.name ? "selected" : ""}>${l.name}</option>`).join("")}
+        </select>
+      </label>` : `<span class="gp-level">${rw.level.auto ? "Auto · " : ""}${rw.level.name}</span>`;
     const topRightControls =
       rw.phase === "pre_quali"
         ? `<div class="f1-top-group">
@@ -5609,7 +5379,8 @@
     const contextBar =
       rw.phase === "pre_quali"
         ? `<div class="f1-orders-strip">
-             <span class="f1-strip-lbl">Qualifying Run Plan</span>
+             <span class="f1-strip-lbl">Qualifying</span>
+             <span class="gp-auto-note">${rw.level.stint} · ${rw.level.auto ? rw.level.races + " GPs · " + computeTeamOvr() + " OVR" : "Fixed level"}</span>
              <div class="rw-btn-row">
                ${[
                  ["clean", "Clean Air (+1% Safe)"],
@@ -5695,6 +5466,12 @@
           <span id="rw-live-weather" style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:500;color:#d6d8e3;white-space:nowrap;">${weatherTxt} ${wetPct}%</span>
         </div>
 
+        <div class="f1-top-group">
+          ${assist}
+          <button type="button" class="gp-comms" id="rw-comms" aria-pressed="${state.radio !== false}" title="Toggle engineer audio. Requires game sound.">
+            <i aria-hidden="true"></i> ${radioLabel()}
+          </button>
+        </div>
         ${topRightControls}
       </div>
 
@@ -5714,6 +5491,7 @@
 
         <div class="f1-pitwall-col">
           <div class="f1-radar-stage">
+            <canvas id="rw-track" width="760" height="240" aria-hidden="true"></canvas>
             <canvas id="rw-radar-canvas" width="760" height="240"></canvas>
             <div class="rw-radar-overlay-hud">
               <span class="rw-radar-pill" style="border-radius:2px;font-weight:500;">${esc(c.short.toUpperCase())} • ${rw.totalLaps} LAPS</span>
@@ -5739,13 +5517,39 @@
     drawRadarCanvas(performance.now());
     if (rw.phase === "racing") {
       rw.shellBuilt = true;
-      if (rw.pitWindow) renderPitStopOverlay();
+      const rows = document.getElementById("rw-timing-tower").children;
+      sortedCars.forEach((car, i) => {
+        car.row = rows[i];
+        car.row.children[3].removeAttribute("style");
+      });
+      rw.lastLog = null;
+      if (rw.pitWindow?.resolved) {
+        stopMinigameLoop();
+        completePit();
+      } else if (rw.pitWindow) renderPitStopOverlay();
       else if (rw.activeRadio) renderRadioOverlay();
+      else if (rw.shiftCar && !weekend.active) startShiftChallenge(rw.shiftCar);
       if (!rwRafId) startRaceLoop();
     } else if (rw.phase === "quali_live") {
       if (!rwRafId) resumeQualiLoop();
     }
 
+    document.getElementById("rw-difficulty")?.addEventListener("change", e => {
+      if (rw.phase !== "pre_quali") return;
+      state.raceDifficulty = e.target.value;
+      applyCompetition();
+      saveState();
+      renderSeasonTab();
+    });
+    document.getElementById("rw-comms").onclick = e => {
+      state.radio = state.radio === false;
+      const btn = e.currentTarget;
+      btn.setAttribute("aria-pressed", String(state.radio));
+      btn.lastChild.data = " " + radioLabel();
+      if (!state.radio) weekend.silence();
+      else radio("test");
+      saveState();
+    };
     const backHubBtn = document.getElementById("rw-back-hub");
     if (backHubBtn) {
       backHubBtn.addEventListener("click", () => {
@@ -5768,12 +5572,11 @@
     if (openPodBtn) openPodBtn.addEventListener("click", openPostRaceModal);
 
     const sBtn = document.getElementById("rw-start-race");
-    if (sBtn) sBtn.addEventListener("click", startLiveRace);
+    if (sBtn) sBtn.addEventListener("click", startProcedure);
     const pBtn = document.getElementById("rw-pause");
     if (pBtn) pBtn.addEventListener("click", () => {
       if (rw.activeRadio || rw.pitWindow) return;
-      rw.paused = !rw.paused;
-      pBtn.textContent = rw.paused ? "▶ Resume" : "⏸ Pause";
+      setRacePaused(!rw.paused);
     });
     contentEl.querySelectorAll("[data-spd]").forEach((b) =>
       b.addEventListener("click", () => {
@@ -5920,73 +5723,61 @@
     senna: {
       title: "THE RAIN MASTER & QUALIFYING GENIUS",
       moment: "1993 Donington Park — 5th to 1st on Lap 1 in torrential rain",
-      quote: "“If you no longer go for a gap that exists, you are no longer a racing driver.”",
       note: "Unmatched raw one-lap speed (65 poles), 6 Monaco victories, and the undisputed #1 99 OVR GOAT in Gran F1.",
     },
     michael_schumacher: {
       title: "THE RED BARON OF MARANELLO",
       moment: "2000–2004 — 5 Consecutive World Championships with Scuderia Ferrari",
-      quote: "“Once something is a passion, the motivation is there.”",
       note: "Redefined F1 fitness, engineering teamwork, and relentless qualifying-pace race stints across 91 Grand Prix victories.",
     },
     hamilton: {
       title: "THE CENTURY KING OF FORMULA 1",
       moment: "2008 Silverstone — Won by 68 seconds in blinding British rain",
-      quote: "“Still I Rise — every single lap is a chance to rewrite history.”",
       note: "All-time record holder for Grand Prix victories and pole positions, blending silky wet-weather mastery with iron racecraft.",
     },
     max_verstappen: {
       title: "SUPREME DOMINANCE OF THE GROUND-EFFECT ERA",
       moment: "2023 Season — 19 Grand Prix Wins in a Single Year (10 Straight)",
-      quote: "“Simply lovely. We never settle — we push every single corner.”",
       note: "Relentless precision, fearless late braking, and machine-like metronomic pace in dry or monsoon conditions.",
     },
     prost: {
       title: "THE PROFESSOR",
       moment: "4 World Championships across McLaren & Williams",
-      quote: "“Win the race at the slowest possible speed — think three stints ahead.”",
       note: "Master of tyre preservation, race strategy, and surgical overtaking against the fiercest grid in F1 history.",
     },
     fangio: {
       title: "EL MAESTRO — THE ORIGINAL FIVE-TIME KING",
       moment: "1957 Nürburgring — Broke the lap record 9 times to hunt down Ferrari",
-      quote: "“You must always strive to be the best, but never believe you are.”",
       note: "Won 5 World Championships with 4 different constructors (Alfa Romeo, Maserati, Mercedes, Ferrari) at a 46% win rate.",
     },
     vettel: {
       title: "FOUR-TIME CONSECUTIVE WORLD CHAMPION",
       moment: "2013 — 9 Consecutive Grand Prix Victories to seal Championship #4",
-      quote: "“You have to remember these days — there is no guarantee they will last forever.”",
       note: "Youngest Formula 1 World Champion in history, dominant in blown-diffuser qualifying and race management.",
     },
     alonso: {
       title: "EL NANO — THE ULTIMATE RACECRAFT TACTICIAN",
       moment: "2005 Imola — Held off Schumacher for 13 breathless final laps",
-      quote: "“Leave the space! All the time you have to leave the space!”",
       note: "Dethroned Ferrari's dynasty with Renault and remains one of the sharpest wheel-to-wheel thinkers to ever sit in an F1 cockpit.",
     },
     lauda: {
       title: "THE COMPUTER — COURAGE INCARNATE",
       moment: "1976 Monza — Returned to race just 42 days after his Nürburgring crash",
-      quote: "“From success you learn absolutely nothing. From failure you learn everything.”",
       note: "3× World Champion for Ferrari and McLaren whose analytical setup genius changed F1 engineering forever.",
     },
     clark: {
       title: "THE FLYING SCOT",
       moment: "1963 & 1965 — Master of Lotus & Grand Chelem perfection",
-      quote: "Pure natural balance — fast in anything with four wheels.",
       note: "Holder of 8 career Grand Chelems (Pole, Win, Fastest Lap, Led Every Lap) — revered by rival champions as pure artistry.",
     },
     stewart: {
       title: "SIR JACKIE — CHAMPION & SAFETY PIONEER",
       moment: "1968 Nürburgring — Won by over 4 minutes in dense fog and rain",
-      quote: "Smoothness is speed — never fight the car.",
       note: "3× World Champion whose relentless crusade for track safety saved generations of Formula 1 drivers.",
     },
     piquet: {
       title: "THE TURBO-ERA TACTICIAN",
       moment: "1986 Hungary — Iconic outside drift overtake on Senna into Turn 1",
-      quote: "Mind games, mechanical sympathy, and fearless turbo power.",
       note: "3× World Champion with Brabham and Williams, famed for technical setup mastery and daring overtakes.",
     },
   };
@@ -5995,19 +5786,18 @@
     if (LEGEND_LORE[c.id]) return LEGEND_LORE[c.id];
     const span = c.yrs.length ? `${c.yrs[0]}–${c.yrs[c.yrs.length - 1]}` : "F1 Era";
     return {
-      title: c.wdc > 0 ? `${c.wdc}× FORMULA 1 WORLD CHAMPION` : "FORMULA 1 GRAND PRIX ICON",
+      title: c.wdc > 0 ? `${c.wdc}× FORMULA 1 WORLD CHAMPION` : "GRAND PRIX DRIVER",
       moment: `${span} — ${c.w} GP Victories & ${c.p} Podiums across ${c.t.slice(0, 3).join(", ")}`,
-      quote: `“Forged across ${c.yrs.length} unforgettable Formula 1 seasons at the absolute limit.”`,
-      note: `Inducted into the Gran F1 Hall of Fame Vault (${c.baseOvr} OVR ${c.tier.toUpperCase()}) representing ${c.nat} motorsport heritage.`,
+      note: `${c.yrs.length} seasons · ${ratingOf(c)} OVR ${c.tier.toUpperCase()}${c.trait ? " · " + c.trait : ""}`,
     };
   }
 
   function openLegendShowcase(c) {
     clearWalkoutTimers();
-    const isGoat = c.baseOvr >= 97;
+    const { gold: isGoat, color: hex } = presentation(c);
     const isIcon = c.tier === "icon";
-    const hex = isIcon ? "#f5d061" : c.tier === "hero" ? "#b855ff" : "#4ea8de";
     const lore = getLegendLore(c);
+    const kit = kitArt.get(c);
     const span = c.yrs.length ? `${c.yrs[0]}–${c.yrs[c.yrs.length - 1]}` : "";
     const debutYr = c.yrs[0] || "—";
 
@@ -6027,11 +5817,11 @@
         <div class="wk-ui-layer">
           <div style="width:100%;max-width:1240px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
             <div style="display:flex;align-items:center;gap:10px;">
-              <span class="wk-crest-badge">${isGoat ? "👑 97+ GOAT HALL OF FAME" : isIcon ? "👑 F1 ICON HALL OF FAME" : `⭐ ${c.tier.toUpperCase()} VAULT INSPECTOR`}</span>
-              <span style="font-size:13px;font-weight:800;color:#d6d3de;">${flagOf(c.nat)}${esc(c.nat)} • ${esc(span)}</span>
+              <span class="wk-crest-badge">${rarityOf(c) === "goat" ? "👑 97+ GOAT HALL OF FAME" : isIcon ? "👑 F1 ICON HALL OF FAME" : `⭐ ${c.tier.toUpperCase()} VAULT INSPECTOR`}</span>
+              <span style="font-size:13px;font-weight:800;color:#d6d3de;">${kitArt.flag(c.nat)} ${esc(c.nat)} • ${esc(span)}</span>
             </div>
             <div style="display:flex;gap:8px;">
-              <button type="button" class="ctrl-btn" id="leg-replay-wk">🎬 Replay Stadium Walkout</button>
+              <button type="button" class="ctrl-btn" id="leg-replay-wk">Replay walkout</button>
               <button type="button" class="ctrl-btn primary" id="leg-close">Close Showcase ✕</button>
             </div>
           </div>
@@ -6040,14 +5830,15 @@
             <div class="leg-wow-stage">
               <div class="leg-wow-card-orbit" id="leg-card-wrap">
                 <div class="leg-wow-ring"></div>
-                <div style="width:270px;position:relative;z-index:3;">${renderCardHtml(c, { flip: true })}</div>
+                <div class="wk-vault-ticket">${ticketHtml(c)}</div>
               </div>
 
               <div class="leg-wow-dossier">
                 <div style="font-size:11.5px;font-weight:900;letter-spacing:0.18em;color:${hex};text-transform:uppercase;">${esc(lore.title)}</div>
                 <div style="font-size:clamp(26px,3.6vw,42px);font-weight:900;color:#fff;line-height:1.05;">${esc(c.n)}</div>
                 <div class="leg-walkout-legacy-pill" style="align-self:flex-start;">🏆 ${esc(lore.moment)}</div>
-                <div class="leg-wow-quote">${esc(lore.quote)}</div>
+                ${kit.quote ? `<div class="leg-wow-quote">“${esc(kit.quote)}”
+                  ${kit.source ? `<a href="${esc(kit.source)}" target="_blank" rel="noopener noreferrer">${esc(kit.ctx)} ↗</a>` : ""}</div>` : ""}
                 <div style="font-size:13.5px;color:#d8d5e0;line-height:1.45;">${esc(lore.note)}</div>
                 <div style="font-size:12px;color:#b8b4c4;"><strong>Constructors:</strong> ${c.t.map(esc).join(" • ")}</div>
                 <div class="leg-wow-timeline">
@@ -6060,12 +5851,13 @@
             </div>
           </div>
 
-          <div class="walkout-tease" style="font-size:12.5px;color:#d8d4de;">MOVE CURSOR OVER THE CARD FOR 3D PRISM INSPECT • HALL OF FAME ARCHIVE</div>
+          <div class="walkout-tease" style="font-size:12.5px;color:#d8d4de;">${esc(kit.team)} &nbsp; / &nbsp; ${esc(kit.code)} &nbsp; / &nbsp; ${ratingOf(c)} OVR</div>
         </div>
       </div>
     `;
 
     bindHoloTilt(document.getElementById("leg-card-wrap"));
+    document.getElementById("leg-replay-wk").focus({ preventScroll: true });
     setTimeout(() => {
       const fl = document.getElementById("leg-flash");
       if (fl) fl.classList.remove("pop");
@@ -6074,6 +5866,7 @@
     const fx = startWalkoutCanvas(document.getElementById("wk-leg-canvas"), hex, isGoat ? 1.85 : isIcon ? 1.4 : 1.0, "tunnel");
     fx.setWarp(0.38);
     fx.burst(isGoat ? 150 : 95, 1.35, true);
+    walkoutTimers.push(setTimeout(fx.settle, 1800));
     if (sfx) {
       if (isGoat && sfx.goatThunder) sfx.goatThunder();
       else if (sfx.poleFanfare) sfx.poleFanfare();
@@ -6083,11 +5876,12 @@
     const animNum = (id, target, dur = 850) => {
       const el = document.getElementById(id);
       if (!el) return;
+      if (reducedMotion.matches) { el.textContent = String(target); return; }
       const start = performance.now();
       const step = (now) => {
         const t = Math.min(1, (now - start) / dur);
         el.textContent = String(Math.round(target * (1 - Math.pow(1 - t, 3))));
-        if (t < 1 && document.getElementById(id)) requestAnimationFrame(step);
+        if (t < 1 && el.isConnected) requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
     };
@@ -6099,8 +5893,7 @@
       closeCinemaModal();
     });
     document.getElementById("leg-replay-wk").addEventListener("click", () => {
-      const fillers = allCards.filter((x) => x.id !== c.id && x.tier === "silver").slice(0, 2);
-      openWalkoutTheater(PACKS[3], [c, fillers[0] || c, fillers[1] || c], 0, true);
+      openWalkoutTheater(previewPack(c), [c], { preview: true, onClose: () => openLegendShowcase(c) });
     });
   }
 
@@ -6244,7 +6037,7 @@
     renderVaultGrid();
 
     const demoBtn = document.getElementById("vault-demo-legend");
-    if (demoBtn && sennaCard) demoBtn.addEventListener("click", () => openLegendShowcase(sennaCard));
+    if (demoBtn && sennaCard) demoBtn.addEventListener("click", () => openLegendShowcase(previewCard(sennaCard)));
     const vs = document.getElementById("vault-search");
     if (vs) vs.addEventListener("input", () => { vaultQuery = vs.value; vaultLimit = 48; renderVaultGrid(); });
     const vf = document.getElementById("vault-filter");
@@ -6285,8 +6078,11 @@
     if (contentEl) {
       contentEl.classList.toggle("is-season-screen", activeTab === "season");
       contentEl.classList.toggle("is-packs-screen", activeTab === "packs");
+      contentEl.classList.toggle("is-camp-screen", activeTab === "club");
     }
     if (activeTab !== "season") {
+      weekend.suspend();
+      releaseRadar();
       stopRaceLoop();
       stopMinigameLoop();
       clearOverlayHost();
@@ -6317,6 +6113,7 @@
 
   function openSettingsModal() {
     if (!settingsModal) return;
+    document.getElementById("fut-lite-option").classList.toggle("hidden", viewFutEl.classList.contains("hidden"));
     resetConfirmUi();
     updatePills();
     settingsModal.classList.remove("hidden");
@@ -6362,6 +6159,8 @@
       if (isHidden === wasHidden) return;
       wasHidden = isHidden;
       if (isHidden) {
+        weekend.suspend();
+        if (!packModal.classList.contains("hidden")) closeCinemaModal();
         stopRaceLoop();
         stopMinigameLoop();
         clearOverlayHost();

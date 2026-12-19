@@ -436,7 +436,7 @@
   </div><!-- /.app-shell -->
 
   <!-- FUT Pack Walkout / Signing Modal -->
-  <div id="fut-pack-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <div id="fut-pack-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Ultimate Team">
     <div class="modal-card fut-walkout-card" id="fut-walkout-card"></div>
   </div>
 
@@ -459,6 +459,10 @@
             <button type="button" class="f1-mode-btn" data-profile="dev">Godmode / Dev</button>
           </div>
         </div>
+        <label id="fut-lite-option" class="f1-settings-section hidden">
+          <span class="f1-settings-label"><input type="checkbox" id="fut-lite"> Lightweight effects</span>
+          <span class="f1-settings-desc">Ultimate Team only · Reduce map updates and disable particles and camera effects. Race speed stays the same.</span>
+        </label>
         <div class="f1-settings-section f1-settings-danger">
           <div class="f1-settings-label">Reset Progress</div>
           <div class="f1-settings-desc" id="settings-reset-desc">Reset your active career club, R&amp;D levels, and season standings back to Race 1.</div>
@@ -579,6 +583,8 @@
   <script src="app.js"></script>
   <script src="games.js"></script>
   <script src="arcade.js"></script>
+  <script src="fut-kits.js"></script>
+  <script src="fut-race.js"></script>
   <script src="fut.js"></script>
 </body>
 </html>
