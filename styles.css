@@ -7625,31 +7625,26 @@ html, body {
 }
 
 /* =========================================================
-   PACK CAFÉ — FULL-BLEED AUTHENTIC F1 PADDOCK STORE
+   PACK CAFÉ — CENTERED F1 PADDOCK STORE (NON-FULLSCREEN)
    ========================================================= */
 #view-fut .fut-content.is-packs-screen {
-  max-width: none !important;
+  max-width: 1120px !important;
   width: 100%;
-  flex: 1;
-  min-height: 0;
-  height: 100%;
-  overflow: hidden;
+  margin: 0 auto;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   font-family: "Titillium Web", "Inter", sans-serif;
 }
 
 .f1pk-wrap {
-  flex: 1;
-  min-height: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  overflow: hidden;
+  gap: 14px;
 }
 
 .f1pk-header {
-  flex-shrink: 0;
   background: rgba(11, 13, 19, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-left: 3px solid #e10600;
@@ -7760,7 +7755,6 @@ html, body {
 }
 
 .f1pk-sponsor-bar {
-  flex-shrink: 0;
   background: rgba(16, 36, 28, 0.82);
   border: 1px solid rgba(46, 204, 113, 0.35);
   border-left: 3px solid #2ecc71;
@@ -7773,26 +7767,21 @@ html, body {
 }
 
 .f1pk-grid {
-  flex: 1;
-  min-height: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  overflow: hidden;
+  gap: 14px;
 }
 
 .f1pk-card {
-  min-height: 0;
   background: rgba(11, 13, 19, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-top: 2px solid rgba(255, 255, 255, 0.25);
   border-radius: 4px;
-  padding: 14px 16px;
+  padding: 14px 15px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 10px;
-  overflow: hidden;
   transition: border-color 0.18s ease, transform 0.18s ease;
 }
 
@@ -7831,8 +7820,7 @@ html, body {
 }
 
 .f1pk-art-box {
-  flex: 1;
-  min-height: 110px;
+  height: 170px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -7840,7 +7828,7 @@ html, body {
 }
 
 .f1pk-art-box .fut-pack-art {
-  max-height: 215px;
+  max-height: 162px;
   width: auto;
   max-width: 100%;
   object-fit: contain;
@@ -8227,17 +8215,65 @@ html, body {
   text-transform: uppercase;
 }
 
-/* F1 Broadcast Driver Reveal Stage */
+/* F1 Broadcast Driver Reveal Stage (3-Column EA FC Walkout: Info | 3D Driver Pedestal | Card) */
 .f1wk-reveal-stage {
   position: relative;
   width: 100%;
-  max-width: 1080px;
+  max-width: 1200px;
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) auto;
+  grid-template-columns: minmax(0, 1fr) 260px 240px;
   align-items: center;
-  gap: 36px;
+  gap: 24px;
   animation: f1wkBeatIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
+}
+
+.f1wk-pedestal {
+  position: relative;
+  z-index: 2;
+  height: min(390px, 54vh);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  perspective: 900px;
+}
+
+.f1wk-pedestal-disc {
+  position: absolute;
+  bottom: 10px;
+  width: 220px;
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--wk-col, #f5d061) 55%, transparent), transparent 72%);
+  border: 2px solid var(--wk-col, #f5d061);
+  transform: rotateX(68deg);
+  pointer-events: none;
+}
+
+.f1wk-driver-model {
+  position: relative;
+  z-index: 3;
+  max-height: min(370px, 51vh);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  animation: f1wkDriverStride 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes f1wkDriverStride {
+  0% { opacity: 0; transform: scale(0.74) translate3d(0, 38px, 0); }
+  70% { opacity: 1; transform: scale(1.03) translate3d(0, -4px, 0); }
+  100% { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+}
+
+.f1wk-theater .wk-door {
+  z-index: 3;
+  will-change: transform;
+}
+
+.f1wk-theater .wk-goat-gate-layer {
+  z-index: 7;
 }
 
 .f1wk-watermark {
