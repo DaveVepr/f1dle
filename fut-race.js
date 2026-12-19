@@ -80,10 +80,11 @@ window.F1Weekend = (() => {
       "test": "Radio check. Loud and clear."
   };
   const speaker = new Audio();
-  speaker.volume = .64;
+  const radioVol = () => Math.max(0, Math.min(1, .68 * (window.F1FX?.getVolume ? window.F1FX.getVolume() : 1)));
+  speaker.volume = radioVol();
   let priority = 0;
   let lastCall = "";
-  const audible = () => localStorage.getItem("f1_paddock_sound_v1") !== "off";
+  const audible = () => localStorage.getItem("f1_paddock_sound_v1") !== "off" && (!window.F1FX?.getVolume || window.F1FX.getVolume() > 0.001);
   function silence() {
     speaker.pause();
     priority = 0;
@@ -92,6 +93,10 @@ window.F1Weekend = (() => {
   }
   speaker.onended = silence;
   speaker.onerror = silence;
+  window.F1FX?.onAudioChange?.(() => {
+    speaker.volume = radioVol();
+    if (!audible()) silence();
+  });
   document.getElementById("btn-sound")?.addEventListener("click", () => {
     setTimeout(() => { if (!audible()) silence(); }, 0);
   });
@@ -100,6 +105,7 @@ window.F1Weekend = (() => {
     if (!speaker.paused && (priority > importance || lastCall === id)) return;
     priority = importance;
     lastCall = id;
+    speaker.volume = radioVol();
     const button = document.getElementById("rw-comms");
     if (button) {
       button.classList.add("speaking");

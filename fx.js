@@ -3,6 +3,7 @@
 (function () {
   const XP_KEY = "f1_paddock_xp_v1";
   const SOUND_KEY = "f1_paddock_sound_v1";
+  const VOL_KEY = "f1_paddock_volume_v1";
 
   const RANKS = [
     { min: 0, title: "Karting Rookie", badge: "🏎️" },
@@ -18,10 +19,45 @@
 
   let xp = Number(localStorage.getItem(XP_KEY) || 0);
   let soundOn = localStorage.getItem(SOUND_KEY) !== "off";
+  const savedVol = parseFloat(localStorage.getItem(VOL_KEY));
+  let masterVol = Number.isFinite(savedVol) ? Math.max(0, Math.min(1, savedVol)) : 0.75;
+  const audioListeners = new Set();
   let audioCtx = null;
 
+  function notifyAudio() {
+    for (const fn of audioListeners) {
+      try { fn({ soundOn, volume: masterVol }); } catch (_) {}
+    }
+  }
+
+  function getVolume() {
+    return masterVol;
+  }
+
+  function setVolume(v) {
+    const next = Math.max(0, Math.min(1, Number(v)));
+    if (!Number.isFinite(next)) return;
+    masterVol = next;
+    localStorage.setItem(VOL_KEY, String(Math.round(masterVol * 100) / 100));
+    if (masterVol > 0 && !soundOn) {
+      soundOn = true;
+      localStorage.setItem(SOUND_KEY, "on");
+      updateHud();
+    }
+    notifyAudio();
+  }
+
+  function isSoundOn() {
+    return soundOn && masterVol > 0.001;
+  }
+
+  function onAudioChange(fn) {
+    if (typeof fn === "function") audioListeners.add(fn);
+    return () => audioListeners.delete(fn);
+  }
+
   function getCtx() {
-    if (!soundOn) return null;
+    if (!isSoundOn()) return null;
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) audioCtx = new AC();
@@ -35,13 +71,14 @@
   function tone(freq, dur, type = "sine", vol = 0.08, delay = 0) {
     const ctx = getCtx();
     if (!ctx) return;
+    const effVol = Math.max(0.0005, vol * masterVol);
     const t = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, t);
-    gain.gain.setValueAtTime(vol, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    gain.gain.setValueAtTime(effVol, t);
+    gain.gain.exponentialRampToValueAtTime(0.0004, t + dur);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(t);
@@ -88,9 +125,9 @@
       osc.frequency.exponentialRampToValueAtTime(720, t + 1.15);
       osc2.frequency.setValueAtTime(190, t);
       osc2.frequency.exponentialRampToValueAtTime(1080, t + 1.15);
-      gain.gain.setValueAtTime(0.015, t);
-      gain.gain.linearRampToValueAtTime(0.09, t + 1.05);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
+      gain.gain.setValueAtTime(Math.max(0.001, 0.015 * masterVol), t);
+      gain.gain.linearRampToValueAtTime(Math.max(0.001, 0.09 * masterVol), t + 1.05);
+      gain.gain.exponentialRampToValueAtTime(0.0005, t + 1.2);
       osc.connect(gain);
       osc2.connect(gain);
       gain.connect(ctx.destination);
@@ -274,6 +311,7 @@
         soundOn = !soundOn;
         localStorage.setItem(SOUND_KEY, soundOn ? "on" : "off");
         updateHud();
+        notifyAudio();
         if (soundOn) sfx.correct();
       });
     }
@@ -285,5 +323,9 @@
     addPoints,
     updateHud,
     getTeamColor,
+    getVolume,
+    setVolume,
+    isSoundOn,
+    onAudioChange,
   };
 })();

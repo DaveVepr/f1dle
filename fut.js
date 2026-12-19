@@ -2248,6 +2248,112 @@
     }
   }
 
+  // F1 Broadcast Intro Theme & Live Race Soundtrack Pool (synced to master volume)
+  const F1Music = (() => {
+    const INTRO_SRC = "assets/audio/f1_intro.mp3";
+    const RACE_POOL = [
+      "assets/audio/race_1.ogg",
+      "assets/audio/race_2.ogg",
+      "assets/audio/race_3.mp3",
+      "assets/audio/race_4.ogg",
+    ];
+    const introEl = new Audio();
+    introEl.preload = "auto";
+    const raceEl = new Audio();
+    raceEl.preload = "none";
+    let lastRaceIdx = -1;
+    let raceWanted = false;
+    let racePaused = false;
+
+    const soundEnabled = () =>
+      window.F1FX?.isSoundOn ? window.F1FX.isSoundOn() : localStorage.getItem("f1_paddock_sound_v1") !== "off";
+    const masterVol = () => (window.F1FX?.getVolume ? window.F1FX.getVolume() : 0.75);
+
+    const syncVolumes = () => {
+      const on = soundEnabled();
+      const mv = masterVol();
+      introEl.volume = on ? Math.min(1, 0.72 * mv) : 0;
+      raceEl.volume = on ? Math.min(1, 0.30 * mv) : 0;
+      if (!on) {
+        if (!introEl.paused) introEl.pause();
+        if (!raceEl.paused) raceEl.pause();
+      } else if (raceWanted && !racePaused && raceEl.paused && !document.hidden) {
+        if (raceEl.src) raceEl.play().catch(() => {});
+        else pickNextRaceTrack();
+      }
+    };
+
+    const pickNextRaceTrack = () => {
+      if (!raceWanted || !soundEnabled() || document.hidden) return;
+      let idx = Math.floor(Math.random() * RACE_POOL.length);
+      if (RACE_POOL.length > 1 && idx === lastRaceIdx) idx = (idx + 1) % RACE_POOL.length;
+      lastRaceIdx = idx;
+      raceEl.src = RACE_POOL[idx];
+      raceEl.currentTime = 0;
+      raceEl.volume = Math.min(1, 0.30 * masterVol());
+      raceEl.play().catch(() => {});
+    };
+
+    raceEl.addEventListener("ended", () => {
+      if (raceWanted && !racePaused) pickNextRaceTrack();
+    });
+    raceEl.addEventListener("error", () => {
+      if (raceWanted && !racePaused) setTimeout(pickNextRaceTrack, 1200);
+    });
+
+    window.F1FX?.onAudioChange?.(syncVolumes);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (!introEl.paused) introEl.pause();
+        if (!raceEl.paused) raceEl.pause();
+      } else if (raceWanted && !racePaused && soundEnabled()) {
+        raceEl.play().catch(() => {});
+      }
+    });
+
+    return {
+      playIntro() {
+        this.stopRace();
+        if (!soundEnabled() || document.hidden) return;
+        introEl.pause();
+        introEl.src = INTRO_SRC;
+        introEl.currentTime = 0;
+        introEl.volume = Math.min(1, 0.72 * masterVol());
+        introEl.play().catch(() => {});
+      },
+      stopIntro() {
+        if (!introEl.paused) introEl.pause();
+        try { introEl.currentTime = 0; } catch (_) {}
+      },
+      startRacePool() {
+        this.stopIntro();
+        raceWanted = true;
+        racePaused = false;
+        pickNextRaceTrack();
+      },
+      setRacePaused(p) {
+        racePaused = Boolean(p);
+        if (!raceWanted) return;
+        if (racePaused) {
+          if (!raceEl.paused) raceEl.pause();
+        } else if (soundEnabled() && !document.hidden) {
+          if (raceEl.src) raceEl.play().catch(() => {});
+          else pickNextRaceTrack();
+        }
+      },
+      stopRace() {
+        raceWanted = false;
+        racePaused = false;
+        if (!raceEl.paused) raceEl.pause();
+        try { raceEl.currentTime = 0; } catch (_) {}
+      },
+      stopAll() {
+        this.stopIntro();
+        this.stopRace();
+      },
+    };
+  })();
+
   function stopBroadcastIntro() {
     if (rwBroadcastRaf) {
       cancelAnimationFrame(rwBroadcastRaf);
@@ -2261,8 +2367,168 @@
 
   function clearOverlayHost() {
     stopBroadcastIntro();
+    F1Music.stopIntro();
     const host = document.getElementById("rw-radio-host");
     if (host) host.innerHTML = "";
+  }
+
+  const F1_LOGO_SVG = `<svg class="f1-brand-svg" viewBox="0 0 120 30" fill="currentColor" aria-label="F1"><path d="M18.6 5.2H68.8L63.3 11.4H24.2c-4.4 0-6.7 1.3-9.3 4.1L7.8 23.1H0L11.2 10.6C13.9 7.6 15.6 5.2 18.6 5.2zm7.4 9.2h33.7l-5.3 6H27.7c-2.6 0-3.9.7-5.5 2.5l-.2.2h-8.5l4.2-4.8c2.6-2.9 4.7-3.9 8.3-3.9zm48.4-9.2h10.8L69.5 23.1H58.7L74.4 5.2z"/></svg>`;
+  const FIA_CREST_SVG = `<svg class="f1-fia-svg" viewBox="0 0 44 26" fill="none" aria-label="FIA"><rect x="1" y="1" width="42" height="24" rx="3" stroke="currentColor" stroke-width="1.8"/><text x="22" y="18" text-anchor="middle" fill="currentColor" font-family="Inter,Arial,sans-serif" font-weight="900" font-style="italic" font-size="14" letter-spacing="1">FIA</text></svg>`;
+
+  function formatLapTimeSec(sec) {
+    const s = Math.max(55, Number(sec) || 82);
+    const mins = Math.floor(s / 60);
+    const rem = s - mins * 60;
+    return `${mins}:${rem < 10 ? "0" : ""}${rem.toFixed(3)}`;
+  }
+
+  function computePitWindowInfo(totalLaps, mandatoryStops) {
+    const stops = Math.max(1, mandatoryStops || 1);
+    const windows = [];
+    for (let s = 1; s <= stops; s++) {
+      const center = Math.round((totalLaps * s) / (stops + 1));
+      const start = Math.max(2, center - 1);
+      const end = Math.min(totalLaps - 2, center + 2);
+      windows.push({ start, end });
+    }
+    const label = windows.map((w) => `L${w.start}–L${w.end}`).join(" / ");
+    return { windows, label };
+  }
+
+  function pushF1BroadcastPopup(item) {
+    if (!rw) return;
+    if (!rw.bcPopups) rw.bcPopups = [];
+    const now = performance.now();
+    // Avoid flooding identical popups back-to-back
+    const last = rw.bcPopups[rw.bcPopups.length - 1];
+    if (last && last.title === item.title && now - last.createdAt < 4000) return;
+    if (rw.bcPopups.length >= 3) rw.bcPopups.shift();
+    rw.bcPopups.push({
+      ...item,
+      createdAt: now,
+      shownAt: 0,
+      duration: item.duration || (item.kind === "stewards" ? 4400 : 3400),
+    });
+    renderF1BroadcastPopup();
+  }
+
+  function renderF1BroadcastPopup() {
+    const host = document.getElementById("rw-f1tv-popups");
+    if (!host || !rw) return;
+    const queue = rw.bcPopups;
+    if (!queue || !queue.length) {
+      if (host.dataset.activeKey) {
+        host.dataset.activeKey = "";
+        host.innerHTML = "";
+      }
+      return;
+    }
+    const now = performance.now();
+    let cur = queue[0];
+    if (!cur.shownAt) cur.shownAt = now;
+    if (now - cur.shownAt >= cur.duration) {
+      queue.shift();
+      cur = queue[0];
+      if (!cur) {
+        host.dataset.activeKey = "";
+        host.innerHTML = "";
+        return;
+      }
+      cur.shownAt = now;
+    }
+    const key = `${cur.kind}|${cur.title}|${cur.createdAt}`;
+    if (host.dataset.activeKey === key) return;
+    host.dataset.activeKey = key;
+
+    if (cur.kind === "stewards") {
+      host.innerHTML = `
+        <div class="f1tv-pop f1tv-pop-stewards">
+          <div class="f1tv-pop-fia-side">${FIA_CREST_SVG}<span>STEWARDS</span></div>
+          <div class="f1tv-pop-fia-body">
+            <div class="f1tv-pop-fia-title">${esc(cur.title)}</div>
+            ${cur.sub ? `<div class="f1tv-pop-fia-sub">${esc(cur.sub)}</div>` : ""}
+          </div>
+        </div>`;
+    } else if (cur.kind === "fastest") {
+      host.innerHTML = `
+        <div class="f1tv-pop f1tv-pop-fastest">
+          <div class="f1tv-pop-fl-tag">FASTEST LAP</div>
+          <div class="f1tv-pop-fl-drv">${esc(cur.title)}</div>
+          <div class="f1tv-pop-fl-time">${esc(cur.sub || "")}</div>
+        </div>`;
+    } else if (cur.kind === "hazard") {
+      host.innerHTML = `
+        <div class="f1tv-pop f1tv-pop-hazard">
+          <div class="f1tv-pop-hz-stripe"></div>
+          <div class="f1tv-pop-hz-tag">${esc(cur.kicker || "OFF TRACK")}</div>
+          <div class="f1tv-pop-hz-drv">${esc(cur.title)}${cur.sub ? ` <span>${esc(cur.sub)}</span>` : ""}</div>
+        </div>`;
+    } else {
+      host.innerHTML = `
+        <div class="f1tv-pop f1tv-pop-leader" style="--pop-acc:${esc(cur.accent || "#e10600")};">
+          <div class="f1tv-pop-ld-bar"></div>
+          <div class="f1tv-pop-ld-kicker">${esc(cur.kicker || "RACE LEADER")}</div>
+          <div class="f1tv-pop-ld-drv">${esc(cur.title)}</div>
+          ${cur.sub ? `<div class="f1tv-pop-ld-sub">${esc(cur.sub)}</div>` : ""}
+        </div>`;
+    }
+  }
+
+  function recordPitTimer(car, newTyre, repairPenalty, isDoubleStack) {
+    if (!rw) return;
+    if (!rw.pitFeed) rw.pitFeed = [];
+    const baseStop = car.isPlayer
+      ? Math.max(1.9, 2.75 - (state.rd.pit - 1) * 0.08 + (Math.random() - 0.5) * 0.5)
+      : 2.2 + Math.random() * 1.4;
+    const stopSec = +(baseStop + (repairPenalty ? 5.4 : 0) + (isDoubleStack ? 1.4 : 0)).toFixed(1);
+    const parts = String(car.name || car.short).trim().split(/\s+/);
+    const surname = parts[parts.length - 1].toUpperCase();
+    const sorted = getSortedCars();
+    const pos = Math.max(1, sorted.indexOf(car) + 1);
+    // Replace any existing entry for same car
+    rw.pitFeed = rw.pitFeed.filter((e) => e.key !== car.key);
+    rw.pitFeed.unshift({
+      key: car.key,
+      pos,
+      surname,
+      color: car.color,
+      tyre: newTyre,
+      stopSec,
+      startedAt: performance.now(),
+    });
+    if (rw.pitFeed.length > 2) rw.pitFeed.length = 2;
+  }
+
+  function renderLivePitTimers() {
+    const host = document.getElementById("rw-pit-timers");
+    if (!host || !rw) return;
+    const now = performance.now();
+    const active = (rw.pitFeed || []).filter((e) => now - e.startedAt < (e.stopSec + 4.2) * 1000);
+    rw.pitFeed = active;
+    if (!active.length) {
+      if (host.innerHTML) host.innerHTML = "";
+      return;
+    }
+    host.innerHTML = active
+      .map((e) => {
+        const elapsed = (now - e.startedAt) / 1000;
+        const done = elapsed >= e.stopSec;
+        const shown = done ? e.stopSec.toFixed(1) : elapsed.toFixed(1);
+        return `
+          <div class="f1tv-pit-card ${done ? "is-done" : ""}">
+            <div class="f1tv-pit-top">
+              <span class="f1tv-pit-pos">${e.pos}</span>
+              <span class="f1tv-pit-stripe" style="background:${e.color};"></span>
+              <span class="f1tv-pit-name">${esc(e.surname)}</span>
+              <span class="f1-tyre-ring tyre-${e.tyre}" style="width:15px;height:15px;font-size:8.5px;margin-left:auto;">${e.tyre}</span>
+            </div>
+            <div class="f1tv-pit-bot">
+              <span class="f1tv-pit-lbl">${done ? "STOP TIME" : "IN PIT"}</span>
+              <span class="f1tv-pit-val">${shown}</span>
+            </div>
+          </div>`;
+      })
+      .join("");
   }
 
   function buildTrackLut(svgPath) {
@@ -2623,6 +2889,7 @@
     const host = document.getElementById("rw-radio-host");
     if (!host) return;
     stopBroadcastIntro();
+    F1Music.playIntro();
 
     const c = rw.circuit;
     const CIRCUIT_ORIG_PHOTO = {
@@ -2644,10 +2911,10 @@
     const momentPhoto = h.photo || circuitPhoto;
     const sortedGrid = rw.cars.slice().sort((a, b) => a.gridPos - b.gridPos);
     const poleCar = sortedGrid[0];
-    const ACT_DURATIONS = [5600, 5200, 6200]; // ms per act
+    const ACT_DURATIONS = [3200, 5600, 5200, 6400]; // Title, Circuit 3D, Action Zone, Starting Grid
     let curAct = startAct;
 
-    // Preload both photos immediately so Act 2 crossfades instantaneously
+    // Preload both real photos immediately so transitions are instant
     const pre1 = new Image();
     pre1.src = circuitPhoto;
     const pre2 = new Image();
@@ -2655,10 +2922,22 @@
 
     // Start/Finish line coordinates on the circuit
     const [sfX, sfY] = rw.trackLut ? sampleTrack(rw.trackLut, 0) : [500, 500];
+    const milesStr = (Number(c.len || 5.2) * 0.621371).toFixed(3);
+    const gpTitleUpper = String(c.country || c.short || "WORLD").toUpperCase();
 
     const closeBroadcast = () => {
       stopBroadcastIntro();
+      F1Music.stopIntro();
       clearOverlayHost();
+      if (poleCar) {
+        pushF1BroadcastPopup({
+          kind: "leader",
+          kicker: "POLE POSITION",
+          title: poleCar.name,
+          sub: poleCar.team,
+          accent: poleCar.color,
+        });
+      }
     };
 
     // Mount persistent broadcast shell ONCE so the underlying race never flashes between acts
@@ -2668,18 +2947,20 @@
           <img id="f1tv-bg-circuit" src="${esc(circuitPhoto)}" alt="${esc(c.short)}" style="opacity:1;" />
           <img id="f1tv-bg-moment" src="${esc(momentPhoto)}" alt="${esc(c.short)} archive" onerror="this.src='${esc(circuitPhoto)}';" style="opacity:0;" />
         </div>
-        <div class="f1tv-bc-scrim"></div>
+        <div class="f1tv-bc-scrim" id="f1tv-bc-scrim"></div>
         <div class="f1tv-bc-wipe" id="f1tv-bc-wipe"></div>
 
         <div class="f1tv-bc-topbar">
           <div class="f1tv-live-bug">
             <span class="f1tv-live-dot"></span>
-            <span id="f1tv-bug-label">F1 TV LIVE • CIRCUIT PREVIEW</span>
+            <span class="f1tv-bug-logo">${F1_LOGO_SVG}</span>
+            <span id="f1tv-bug-label">WORLD FEED • GRAND PRIX</span>
           </div>
           <div class="f1tv-act-tabs">
-            <button type="button" class="f1tv-act-tab" data-bc-act="0">01 Circuit</button>
-            <button type="button" class="f1tv-act-tab" data-bc-act="1">02 Heritage</button>
-            <button type="button" class="f1tv-act-tab" data-bc-act="2">03 Starting Grid</button>
+            <button type="button" class="f1tv-act-tab" data-bc-act="0">00 Intro</button>
+            <button type="button" class="f1tv-act-tab" data-bc-act="1">01 Circuit</button>
+            <button type="button" class="f1tv-act-tab" data-bc-act="2">02 Action Zone</button>
+            <button type="button" class="f1tv-act-tab" data-bc-act="3">03 Starting Grid</button>
           </div>
           <button type="button" class="f1tv-skip-btn" id="f1tv-skip-btn">Skip Broadcast →</button>
         </div>
@@ -2687,7 +2968,7 @@
         <div class="f1tv-bc-stage" id="f1tv-bc-stage"></div>
 
         <div class="f1tv-bc-footer">
-          <span id="f1tv-footer-tag" style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#8e95a6;white-space:nowrap;">TRACK TELEMETRY FLY-BY</span>
+          <span id="f1tv-footer-tag" style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#8e95a6;white-space:nowrap;">F1 WORLD FEED</span>
           <div class="f1tv-progress-track"><div class="f1tv-progress-fill" id="f1tv-prog-fill"></div></div>
           <div id="f1tv-footer-cta"></div>
         </div>
@@ -2708,19 +2989,23 @@
       }
       curAct = actIdx;
 
-      const isAct0 = actIdx === 0;
-      const isAct1 = actIdx === 1;
-      const isAct2 = actIdx === 2;
+      const isTitle = actIdx === 0;
+      const isCircuit = actIdx === 1;
+      const isAction = actIdx === 2;
+      const isGrid = actIdx === 3;
 
       // Crossfade persistent background layers smoothly
       const bgWrap = document.getElementById("f1tv-bc-bg");
       const bgCirc = document.getElementById("f1tv-bg-circuit");
       const bgMom = document.getElementById("f1tv-bg-moment");
-      if (bgWrap) bgWrap.classList.toggle("is-moment", isAct1);
-      if (bgCirc) bgCirc.style.opacity = isAct1 ? "0" : "1";
-      if (bgMom) bgMom.style.opacity = isAct1 ? "1" : "0";
+      if (bgWrap) {
+        bgWrap.classList.toggle("is-moment", isAction);
+        bgWrap.classList.toggle("is-title", isTitle);
+      }
+      if (bgCirc) bgCirc.style.opacity = isAction ? "0" : "1";
+      if (bgMom) bgMom.style.opacity = isAction ? "1" : "0";
 
-      // Trigger subtle broadcast wipe bar
+      // Trigger crisp broadcast red wipe bar
       const wipeEl = document.getElementById("f1tv-bc-wipe");
       if (wipeEl && triggerWipe) {
         wipeEl.classList.remove("is-wiping");
@@ -2731,27 +3016,31 @@
       // Update topbar & footer controls in place
       const bugLabel = document.getElementById("f1tv-bug-label");
       if (bugLabel) {
-        bugLabel.textContent = isAct0
-          ? "F1 TV LIVE • CIRCUIT TELEMETRY"
-          : isAct1
-          ? `F1 TV ARCHIVE • ${h.year} HERITAGE`
-          : "F1 TV LIVE • OFFICIAL STARTING GRID";
+        bugLabel.textContent = isTitle
+          ? `WORLD FEED • ROUND ${state.raceIdx + 1}`
+          : isCircuit
+          ? "TRACK TELEMETRY • 3D CIRCUIT"
+          : isAction
+          ? `ACTION ZONE • ${h.year} ARCHIVE`
+          : "OFFICIAL FIA STARTING GRID";
       }
       host.querySelectorAll("[data-bc-act]").forEach((btn) => {
         btn.classList.toggle("active", Number(btn.dataset.bcAct) === actIdx);
       });
-      if (skipBtn) skipBtn.textContent = isAct2 ? "Proceed to Grid →" : "Skip Broadcast →";
+      if (skipBtn) skipBtn.textContent = isGrid ? "Proceed to Grid →" : "Skip Broadcast →";
       const footerTag = document.getElementById("f1tv-footer-tag");
       if (footerTag) {
-        footerTag.textContent = isAct0
-          ? "3D TRACK TELEMETRY FLY-BY"
-          : isAct1
-          ? `ARCHIVE ${h.year} • ${c.short.toUpperCase()}`
+        footerTag.textContent = isTitle
+          ? `FORMULA 1 ${gpTitleUpper} GRAND PRIX`
+          : isCircuit
+          ? "3-SECTOR TRACK TELEMETRY FLY-BY"
+          : isAction
+          ? `ACTION ZONE • ${c.short.toUpperCase()} (${h.year})`
           : "FORMATION LAP READY";
       }
       const footerCta = document.getElementById("f1tv-footer-cta");
       if (footerCta) {
-        footerCta.innerHTML = isAct2
+        footerCta.innerHTML = isGrid
           ? `<button type="button" class="f1-btn-start" id="f1tv-go-grid" style="flex:0 0 auto;padding:8px 18px;font-size:12.5px;">Proceed to Lights Out →</button>`
           : `<button type="button" class="f1tv-skip-btn" id="f1tv-next-act" style="padding:5px 12px;font-size:11px;">Next →</button>`;
         const goGridBtn = document.getElementById("f1tv-go-grid");
@@ -2762,100 +3051,147 @@
 
       // Build inner stage HTML
       let stageHtml = "";
-      if (isAct0) {
+      if (isTitle) {
         stageHtml = `
-          <div class="f1tv-3d-wrap">
-            <div class="f1tv-3d-plane">
-              <div class="f1tv-3d-grid"></div>
-              <svg class="f1tv-3d-svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
-                <defs>
-                  <filter id="f1tv-glow" x="-25%" y="-25%" width="150%" height="150%">
-                    <feGaussianBlur stdDeviation="8" result="blur" />
-                    <feMerge>
-                      <feMergeNode in="blur" />
-                      <feMergeNode in="SourceGraphic" />
-                    </feMerge>
-                  </filter>
-                </defs>
-                <!-- Extruded 3D Depth Shadow & Side Wall -->
-                <g transform="translate(0, 22)">
-                  <path d="${esc(c.svgPath)}" fill="none" stroke="rgba(0,0,0,0.65)" stroke-width="46" stroke-linecap="round" stroke-linejoin="round" />
-                </g>
-                <g transform="translate(0, 10)">
-                  <path d="${esc(c.svgPath)}" fill="none" stroke="#1e2433" stroke-width="38" stroke-linecap="round" stroke-linejoin="round" />
-                </g>
-                <!-- Outer Kerb & Asphalt Track Surface -->
-                <path d="${esc(c.svgPath)}" fill="none" stroke="rgba(225,6,0,0.45)" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="18 22" />
-                <path d="${esc(c.svgPath)}" fill="none" stroke="#121620" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" />
-                <path d="${esc(c.svgPath)}" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                <!-- Glowing Telemetry Racing Line -->
-                <path id="f1tv-3d-trace" d="${esc(c.svgPath)}" fill="none" stroke="#e10600" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" filter="url(#f1tv-glow)" />
-                <!-- Start / Finish Gantry Marker -->
-                <circle cx="${sfX.toFixed(1)}" cy="${sfY.toFixed(1)}" r="13" fill="#ffffff" stroke="#07080d" stroke-width="4" />
-                <!-- Live Telemetry Car Beacon -->
-                <circle id="f1tv-3d-halo" cx="${sfX.toFixed(1)}" cy="${sfY.toFixed(1)}" r="26" fill="rgba(225,6,0,0.34)" />
-                <circle id="f1tv-3d-dot" cx="${sfX.toFixed(1)}" cy="${sfY.toFixed(1)}" r="10" fill="#ffffff" stroke="#e10600" stroke-width="4" />
-              </svg>
-            </div>
-            <div class="f1tv-sector-chips">
-              <div class="f1tv-tel-live">
-                <div>
-                  <div style="font-size:9px;letter-spacing:0.14em;color:#8890a4;text-transform:uppercase;">LIVE TELEMETRY</div>
-                  <div id="f1tv-tel-spd" style="font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;color:#fff;">298 <span style="font-size:11px;color:#9ba1b2;">KM/H</span></div>
-                </div>
-                <div style="text-align:right;">
-                  <div style="font-size:9px;letter-spacing:0.14em;color:#8890a4;text-transform:uppercase;">GEAR</div>
-                  <div id="f1tv-tel-gear" style="font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;color:#e10600;">7</div>
-                </div>
+          <div class="f1tv-title-card">
+            <div class="f1tv-title-stripes" aria-hidden="true"></div>
+            <div class="f1tv-title-core">
+              <div class="f1tv-title-logo">${F1_LOGO_SVG}</div>
+              <div class="f1tv-title-sub">FORMULA 1 • SEASON ${state.season} • ROUND ${state.raceIdx + 1} / 20</div>
+              <h1 class="f1tv-title-gp">${esc(gpTitleUpper)} GRAND PRIX</h1>
+              <div class="f1tv-title-meta">
+                <span>${c.flag} ${esc(c.name || c.short)}</span>
+                <span>•</span>
+                <span>${rw.totalLaps} LAPS</span>
+                <span>•</span>
+                <span>${esc(rw.weather.label.toUpperCase())}</span>
               </div>
-              <div class="f1tv-sec-chip" id="f1tv-sec-1">SECTOR 1 • HIGH SPEED</div>
-              <div class="f1tv-sec-chip" id="f1tv-sec-2">SECTOR 2 • TECHNICAL</div>
-              <div class="f1tv-sec-chip" id="f1tv-sec-3">SECTOR 3 • FINAL CHICANE</div>
-            </div>
-          </div>
-
-          <div class="f1tv-lower-third">
-            <div>
-              <div class="f1tv-lt-kicker">FORMULA 1 GRAND PRIX • SEASON ${state.season} • ROUND ${state.raceIdx + 1} / 20</div>
-              <h2 class="f1tv-lt-title">${c.flag} ${esc(c.name || c.short)}</h2>
-              <div class="f1tv-lt-desc">${esc(c.country)} • ${rw.isStreet ? "Street Circuit" : "Permanent Autodrome"} • Forecast: ${esc(rw.weather.label)}</div>
-            </div>
-            <div class="f1tv-telemetry-strip">
-              <div class="f1tv-tel-item"><span class="f1tv-tel-k">Circuit Length</span><span class="f1tv-tel-v">${c.len} km</span></div>
-              <div class="f1tv-tel-item"><span class="f1tv-tel-k">Race Distance</span><span class="f1tv-tel-v">${rw.totalLaps} Laps</span></div>
-              <div class="f1tv-tel-item"><span class="f1tv-tel-k">Corners</span><span class="f1tv-tel-v">${h.corners}</span></div>
-              <div class="f1tv-tel-item"><span class="f1tv-tel-k">First GP</span><span class="f1tv-tel-v">${h.firstGp}</span></div>
+              <div class="f1tv-title-rule"></div>
             </div>
           </div>
         `;
-      } else if (isAct1) {
+      } else if (isCircuit) {
         stageHtml = `
-          <div style="flex:1;"></div>
-          <div class="f1tv-lower-third">
-            <div>
-              <div class="f1tv-lt-kicker">F1 ARCHIVE • ICONIC MOMENT • ${h.year}</div>
-              <h2 class="f1tv-lt-title">${esc(h.moment)}</h2>
-              <div class="f1tv-lt-desc">${esc(h.desc)}</div>
+          <div class="f1tv-circuit-split">
+            <div class="f1tv-info-panel">
+              <div class="f1tv-info-round">ROUND ${state.raceIdx + 1} • SEASON ${state.season}</div>
+              <h2 class="f1tv-info-name">${c.flag} ${esc(c.name || c.short)}</h2>
+              <div class="f1tv-info-sub">${esc(c.country)} • ${rw.isStreet ? "Street Circuit" : "Permanent Autodrome"}</div>
+              <div class="f1tv-info-rows">
+                <div class="f1tv-info-row">
+                  <span class="f1tv-info-k">TRACK DISTANCE</span>
+                  <span class="f1tv-info-v">${c.len} km <small>/ ${milesStr} miles</small></span>
+                </div>
+                <div class="f1tv-info-row">
+                  <span class="f1tv-info-k">LAPS</span>
+                  <span class="f1tv-info-v">${rw.totalLaps}</span>
+                </div>
+                <div class="f1tv-info-row">
+                  <span class="f1tv-info-k">RACE LAP RECORD</span>
+                  <span class="f1tv-info-v is-rec">${esc(h.record)}</span>
+                </div>
+                <div class="f1tv-info-row is-dual">
+                  <div>
+                    <span class="f1tv-info-k">CORNERS</span>
+                    <span class="f1tv-info-v">${h.corners}</span>
+                  </div>
+                  <div>
+                    <span class="f1tv-info-k">FIRST GP</span>
+                    <span class="f1tv-info-v">${h.firstGp}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="f1tv-sector-legend">
+                <span class="f1tv-sec-dot s1" id="f1tv-sec-1"><i></i>SECTOR 1</span>
+                <span class="f1tv-sec-dot s2" id="f1tv-sec-2"><i></i>SECTOR 2</span>
+                <span class="f1tv-sec-dot s3" id="f1tv-sec-3"><i></i>SECTOR 3</span>
+              </div>
             </div>
-            <div class="f1tv-telemetry-strip">
-              <div class="f1tv-tel-item"><span class="f1tv-tel-k">Lap Record</span><span class="f1tv-tel-v" style="font-size:12.5px;">${esc(h.record)}</span></div>
-              <div class="f1tv-tel-item"><span class="f1tv-tel-k">Min Pit Stops</span><span class="f1tv-tel-v">${rw.mandatoryStops} Mandatory</span></div>
+
+            <div class="f1tv-3d-wrap">
+              <div class="f1tv-3d-plane">
+                <div class="f1tv-3d-grid"></div>
+                <svg class="f1tv-3d-svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+                  <defs>
+                    <filter id="f1tv-glow" x="-25%" y="-25%" width="150%" height="150%">
+                      <feGaussianBlur stdDeviation="7" result="blur" />
+                      <feMerge>
+                        <feMergeNode in="blur" />
+                        <feMergeNode in="SourceGraphic" />
+                      </feMerge>
+                    </filter>
+                  </defs>
+                  <!-- Extruded 3D Depth Shadow & Side Wall -->
+                  <g transform="translate(0, 24)">
+                    <path d="${esc(c.svgPath)}" fill="none" stroke="rgba(0,0,0,0.7)" stroke-width="46" stroke-linecap="round" stroke-linejoin="round" />
+                  </g>
+                  <g transform="translate(0, 11)">
+                    <path d="${esc(c.svgPath)}" fill="none" stroke="#1b2130" stroke-width="38" stroke-linecap="round" stroke-linejoin="round" />
+                  </g>
+                  <!-- Base Asphalt Track Surface -->
+                  <path d="${esc(c.svgPath)}" fill="none" stroke="#11151f" stroke-width="28" stroke-linecap="round" stroke-linejoin="round" />
+                  <!-- Authentic F1 TV 3 Color-Coded Sectors (S1 Red, S2 Blue, S3 Yellow) -->
+                  <path id="f1tv-3d-s1" d="${esc(c.svgPath)}" fill="none" stroke="#e10600" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+                  <path id="f1tv-3d-s2" d="${esc(c.svgPath)}" fill="none" stroke="#2563eb" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+                  <path id="f1tv-3d-s3" d="${esc(c.svgPath)}" fill="none" stroke="#eab308" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+                  <!-- Live Glowing Telemetry Trace -->
+                  <path id="f1tv-3d-trace" d="${esc(c.svgPath)}" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" filter="url(#f1tv-glow)" opacity="0.9" />
+                  <!-- Start / Finish Checkered Marker -->
+                  <circle cx="${sfX.toFixed(1)}" cy="${sfY.toFixed(1)}" r="14" fill="#ffffff" stroke="#07080d" stroke-width="4" />
+                  <!-- Live Telemetry Car Beacon -->
+                  <circle id="f1tv-3d-halo" cx="${sfX.toFixed(1)}" cy="${sfY.toFixed(1)}" r="26" fill="rgba(225,6,0,0.38)" />
+                  <circle id="f1tv-3d-dot" cx="${sfX.toFixed(1)}" cy="${sfY.toFixed(1)}" r="10" fill="#ffffff" stroke="#e10600" stroke-width="4" />
+                </svg>
+              </div>
+              <div class="f1tv-tel-overlay">
+                <div class="f1tv-tel-live">
+                  <div>
+                    <div style="font-size:9px;letter-spacing:0.14em;color:#8890a4;text-transform:uppercase;">SPEED</div>
+                    <div id="f1tv-tel-spd" style="font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;color:#fff;">298 <span style="font-size:10px;color:#9ba1b2;">KM/H</span></div>
+                  </div>
+                  <div style="text-align:right;">
+                    <div style="font-size:9px;letter-spacing:0.14em;color:#8890a4;text-transform:uppercase;">GEAR</div>
+                    <div id="f1tv-tel-gear" style="font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;color:#e10600;">7</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (isAction) {
+        stageHtml = `
+          <div class="f1tv-action-split">
+            <div class="f1tv-action-photo-frame">
+              <img src="${esc(momentPhoto)}" alt="${esc(h.moment)}" onerror="this.src='${esc(circuitPhoto)}';" />
+              <div class="f1tv-action-year-tag">F1 ARCHIVE • ${h.year}</div>
+            </div>
+            <div class="f1tv-action-card">
+              <div class="f1tv-action-circuit">${esc(c.short.toUpperCase())}</div>
+              <div class="f1tv-action-redbar">ACTION ZONE</div>
+              <h2 class="f1tv-action-title">${esc(h.moment)}</h2>
+              <p class="f1tv-action-desc">${esc(h.desc)}</p>
+              <div class="f1tv-action-stats">
+                <div class="f1tv-tel-item"><span class="f1tv-tel-k">LAP RECORD</span><span class="f1tv-tel-v" style="font-size:13px;">${esc(h.record)}</span></div>
+                <div class="f1tv-tel-item"><span class="f1tv-tel-k">MANDATORY STOPS</span><span class="f1tv-tel-v">${rw.mandatoryStops} PIT${rw.mandatoryStops > 1 ? "S" : ""}</span></div>
+                <div class="f1tv-tel-item"><span class="f1tv-tel-k">FORECAST</span><span class="f1tv-tel-v" style="font-size:13px;">${esc(rw.weather.label)}</span></div>
+              </div>
             </div>
           </div>
         `;
       } else {
-        const leftRows = sortedGrid.slice(0, 10);
-        const rightRows = sortedGrid.slice(10, 20);
-        const renderGridRow = (car, idx) => {
-          const delayMs = idx * 45;
+        // FIXED F1 STARTING GRID ORDER: Row 1 = P1 (left) & P2 (right), Row 2 = P3 & P4 ... Row 10 = P19 & P20!
+        const oddRows = sortedGrid.filter((_, i) => i % 2 === 0);
+        const evenRows = sortedGrid.filter((_, i) => i % 2 === 1);
+        const renderGridRow = (car, animIdx) => {
+          const delayMs = animIdx * 38;
           const isD1 = car.key === "D1";
           const isD2 = car.key === "D2";
           const gapStr = car.gridPos === 1 ? "POLE" : `+${(car.qualiGap || 0).toFixed(3)}s`;
           return `
-            <div class="f1tv-grid-row ${isD1 ? "is-d1" : ""} ${isD2 ? "is-d2" : ""}" style="animation-delay:${delayMs}ms;">
+            <div class="f1tv-grid-row ${isD1 ? "is-d1" : ""} ${isD2 ? "is-d2" : ""} ${car.gridPos === 1 ? "is-pole" : ""}" style="animation-delay:${delayMs}ms;">
               <span class="f1-pos-box">${car.gridPos}</span>
               <span class="f1-team-stripe" style="background:${car.color};"></span>
-              <span style="font-weight:${car.isPlayer ? "600" : "400"};color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(car.name)}${car.isPlayer ? ` <span style="font-size:10px;color:${car.color};margin-left:4px;">${car.key}</span>` : ""}</span>
+              <span class="f1tv-grid-name" style="font-weight:${car.isPlayer ? "700" : "500"};">${esc(car.name)}${car.isPlayer ? ` <span class="f1tv-grid-you" style="color:${car.color};">${car.key}</span>` : ""}</span>
               <span class="f1tv-grid-team">${esc(car.team)}</span>
               <span class="f1tv-grid-gap">${gapStr}</span>
             </div>
@@ -2866,24 +3202,24 @@
             <div class="f1tv-grid-header">
               <div>
                 <div class="f1tv-lt-kicker">OFFICIAL FIA CLASSIFICATION • ${esc(c.short.toUpperCase())}</div>
-                <h2 class="f1tv-lt-title">Starting Grid</h2>
+                <h2 class="f1tv-lt-title">STARTING GRID</h2>
               </div>
               ${
                 poleCar
-                  ? `<div class="f1tv-pole-callout">
-                       <div style="font-size:10px;letter-spacing:0.14em;color:#f5d061;text-transform:uppercase;">Pole Position</div>
-                       <div style="font-size:16px;font-weight:600;color:#fff;">${esc(poleCar.name)}</div>
-                       <div style="font-size:11px;color:#9ba1b2;">${esc(poleCar.team)}</div>
+                  ? `<div class="f1tv-pole-callout" style="--pole-col:${poleCar.color};">
+                       <div class="f1tv-pole-kicker">POLE POSITION</div>
+                       <div class="f1tv-pole-name">${esc(poleCar.name)}</div>
+                       <div class="f1tv-pole-team">${esc(poleCar.team)}</div>
                      </div>`
                   : ""
               }
             </div>
             <div class="f1tv-grid-cols">
-              <div style="display:flex;flex-direction:column;gap:5px;">
-                ${leftRows.map((car, i) => renderGridRow(car, i)).join("")}
+              <div class="f1tv-grid-col is-left">
+                ${oddRows.map((car, i) => renderGridRow(car, i * 2)).join("")}
               </div>
-              <div style="display:flex;flex-direction:column;gap:5px;padding-top:12px;">
-                ${rightRows.map((car, i) => renderGridRow(car, i + 10)).join("")}
+              <div class="f1tv-grid-col is-right">
+                ${evenRows.map((car, i) => renderGridRow(car, i * 2 + 1)).join("")}
               </div>
             </div>
           </div>
@@ -2899,28 +3235,44 @@
         });
       }
 
-      // Animate progress bar + 3D circuit telemetry dot, racing line draw, and speed/gear readout
+      // Animate progress bar + 3-sector circuit segmentation & live 3D telemetry dot
       const dur = ACT_DURATIONS[actIdx] || 5000;
       const startTs = performance.now();
-      const tracePath = isAct0 ? document.getElementById("f1tv-3d-trace") : null;
-      const dotEl = isAct0 ? document.getElementById("f1tv-3d-dot") : null;
-      const haloEl = isAct0 ? document.getElementById("f1tv-3d-halo") : null;
-      const spdEl = isAct0 ? document.getElementById("f1tv-tel-spd") : null;
-      const gearEl = isAct0 ? document.getElementById("f1tv-tel-gear") : null;
-      const sec1 = isAct0 ? document.getElementById("f1tv-sec-1") : null;
-      const sec2 = isAct0 ? document.getElementById("f1tv-sec-2") : null;
-      const sec3 = isAct0 ? document.getElementById("f1tv-sec-3") : null;
+      const tracePath = isCircuit ? document.getElementById("f1tv-3d-trace") : null;
+      const s1Path = isCircuit ? document.getElementById("f1tv-3d-s1") : null;
+      const s2Path = isCircuit ? document.getElementById("f1tv-3d-s2") : null;
+      const s3Path = isCircuit ? document.getElementById("f1tv-3d-s3") : null;
+      const dotEl = isCircuit ? document.getElementById("f1tv-3d-dot") : null;
+      const haloEl = isCircuit ? document.getElementById("f1tv-3d-halo") : null;
+      const spdEl = isCircuit ? document.getElementById("f1tv-tel-spd") : null;
+      const gearEl = isCircuit ? document.getElementById("f1tv-tel-gear") : null;
+      const sec1 = isCircuit ? document.getElementById("f1tv-sec-1") : null;
+      const sec2 = isCircuit ? document.getElementById("f1tv-sec-2") : null;
+      const sec3 = isCircuit ? document.getElementById("f1tv-sec-3") : null;
       let pathTotalLen = 0;
       if (tracePath && typeof tracePath.getTotalLength === "function") {
         pathTotalLen = tracePath.getTotalLength();
         tracePath.style.strokeDasharray = `${pathTotalLen}`;
         tracePath.style.strokeDashoffset = `${pathTotalLen}`;
+        const seg = pathTotalLen / 3;
+        if (s1Path) {
+          s1Path.style.strokeDasharray = `${seg} ${pathTotalLen}`;
+          s1Path.style.strokeDashoffset = "0";
+        }
+        if (s2Path) {
+          s2Path.style.strokeDasharray = `${seg} ${pathTotalLen}`;
+          s2Path.style.strokeDashoffset = `${-seg}`;
+        }
+        if (s3Path) {
+          s3Path.style.strokeDasharray = `${seg + 4} ${pathTotalLen}`;
+          s3Path.style.strokeDashoffset = `${-seg * 2}`;
+        }
       }
 
       let lastUpdate = -Infinity;
       const progFill = document.getElementById("f1tv-prog-fill");
       const tickBroadcast = (now) => {
-        if (now - lastUpdate < (isAct0 ? 32 : 85)) {
+        if (now - lastUpdate < (isCircuit ? 32 : 85)) {
           rwBroadcastRaf = requestAnimationFrame(tickBroadcast);
           return;
         }
@@ -2929,7 +3281,7 @@
         const pct = Math.min(1, elapsed / dur);
         if (progFill) progFill.style.transform = "scaleX(" + pct + ")";
 
-        if (isAct0 && rw && rw.trackLut) {
+        if (isCircuit && rw && rw.trackLut) {
           const lapFrac = (pct * 1.25) % 1;
           const drawFrac = Math.min(1, pct * 1.15);
           if (tracePath && pathTotalLen > 0) {
@@ -2944,7 +3296,6 @@
             haloEl.setAttribute("cx", px.toFixed(1));
             haloEl.setAttribute("cy", py.toFixed(1));
           }
-          // Estimate local curvature to drive authentic F1 speed & gear telemetry
           const [pPrevX, pPrevY] = sampleTrack(rw.trackLut, (lapFrac - 0.015 + 1) % 1);
           const [pNextX, pNextY] = sampleTrack(rw.trackLut, (lapFrac + 0.015) % 1);
           const v1x = px - pPrevX, v1y = py - pPrevY;
@@ -2957,14 +3308,14 @@
           if (spdEl) spdEl.firstChild.data = simSpd + " ";
           setText(gearEl, String(simGear));
 
-          if (sec1) sec1.classList.toggle("lit-1", lapFrac < 0.34);
-          if (sec2) sec2.classList.toggle("lit-2", lapFrac >= 0.34 && lapFrac < 0.67);
-          if (sec3) sec3.classList.toggle("lit-3", lapFrac >= 0.67);
+          if (sec1) sec1.classList.toggle("is-lit", lapFrac < 0.34);
+          if (sec2) sec2.classList.toggle("is-lit", lapFrac >= 0.34 && lapFrac < 0.67);
+          if (sec3) sec3.classList.toggle("is-lit", lapFrac >= 0.67);
         }
 
         if (pct < 1) {
           rwBroadcastRaf = requestAnimationFrame(tickBroadcast);
-        } else if (actIdx < 2) {
+        } else if (actIdx < 3) {
           renderAct(actIdx + 1, true);
         } else {
           rwBroadcastTimer = setTimeout(() => {
@@ -3179,8 +3530,24 @@
       }
     }
     pushRaceLog("START · " + result.text, "radio");
+    rw.lastLeaderKey = getSortedCars().find((c) => !c.dnf)?.key || null;
+    rw.greenClearUntil = 0;
+    rw.pitFeed = [];
+    rw.bcPopups = [];
+    F1Music.startRacePool();
     renderSeasonTab();
     radio(result.call || "go");
+    if (result.call === "jump") {
+      const pCar = d1 && !d1.dnf ? d1 : d2;
+      if (pCar) {
+        pushF1BroadcastPopup({
+          kind: "stewards",
+          kicker: "FIA STEWARDS",
+          title: `CAR ${pCar.gridPos} (${pCar.short}) — FALSE START`,
+          sub: "TIME LOST AT LAUNCH • NO FURTHER ACTION",
+        });
+      }
+    }
   }
 
   function getSortedCars() {
@@ -3476,6 +3843,12 @@
     crashedCar.dnf = reason;
     crashedCar.incidentTimer = 4.5;
     pushRaceLog(`💥 DNF: ${crashedCar.name} (${crashedCar.team}) OUT — ${reason} in Sector ${sector}!`, "incident");
+    pushF1BroadcastPopup({
+      kind: "hazard",
+      kicker: "RETIRED",
+      title: crashedCar.name,
+      sub: `• ${reason.toUpperCase()}`,
+    });
 
     if (rw.leaderLap >= rw.totalLaps - 1) return;
 
@@ -3722,6 +4095,7 @@
     const totalLoss = (car.isPlayer ? basePitLoss : aiLoss) + repairPenalty + (isDoubleStack ? 1.5 / 76 : 0);
     car.laps -= totalLoss;
     car.inPitTimer = 2.6;
+    recordPitTimer(car, newTyre, repairPenalty, isDoubleStack);
 
     if (car.isPlayer) {
       pushRaceLog(
@@ -3771,6 +4145,7 @@
         const old = rw.flag;
         rw.flag = "GREEN";
         rw.flagLapsLeft = 0;
+        rw.greenClearUntil = performance.now() + 3600;
         if (old === "SC" || old === "VSC") {
           pushRaceLog(`🟢 GREEN FLAG! ${old === "SC" ? "Safety Car in this lap — racing resumed!" : "VSC ending — full pace!"}`, "fia");
           radio("green", 2);
@@ -3879,7 +4254,15 @@
           const scaledLapSec = 72 + (lapTime - BASE_LAP_SEC) * 5.2;
           if (scaledLapSec < c.bestLapTime) c.bestLapTime = scaledLapSec;
           if (scaledLapSec < rw.fastestLap.time) {
+            const prevFlKey = rw.fastestLap.key;
             rw.fastestLap = { time: scaledLapSec, driver: c.short, key: c.key };
+            if (c.completedLaps >= 2 && prevFlKey !== c.key) {
+              pushF1BroadcastPopup({
+                kind: "fastest",
+                title: c.name,
+                sub: formatLapTimeSec(scaledLapSec),
+              });
+            }
           }
         }
         c.lapStartTime = rw.raceTimeSec;
@@ -3928,6 +4311,34 @@
             c.incidentTimer = 2.4;
             const moveTxt = wrongWetTyre ? "aquaplaned off-track" : Math.random() < 0.5 ? "locked up heavily" : "ran wide into gravel";
             pushRaceLog(`⚠️ Lap ${newLapInt + 1}: ${c.short} ${moveTxt}! (-${(loss * 68).toFixed(1)}s)`, c.isPlayer ? "incident" : "info");
+            if (c.isPlayer || Math.random() < 0.45) {
+              pushF1BroadcastPopup({
+                kind: "hazard",
+                kicker: "OFF TRACK",
+                title: c.name,
+              });
+            }
+            // Occasional authentic FIA Stewards ruling (track limits / causing collision / NFA)
+            if (!c.hadStewardRuling && Math.random() < (c.isPlayer ? 0.14 : 0.24)) {
+              c.hadStewardRuling = true;
+              const isPen = Math.random() < 0.58;
+              if (isPen) {
+                const reason = Math.random() < 0.65 ? "TRACK LIMITS" : "LEAVING THE TRACK & GAINING AN ADVANTAGE";
+                c.laps -= 5 / 76;
+                pushRaceLog(`⚖️ FIA STEWARDS: 5-second time penalty for ${c.short} (${reason}).`, "fia");
+                pushF1BroadcastPopup({
+                  kind: "stewards",
+                  title: `CAR ${c.gridPos} (${c.short}) — 5 SECOND TIME PENALTY`,
+                  sub: reason,
+                });
+              } else {
+                pushF1BroadcastPopup({
+                  kind: "stewards",
+                  title: `CAR ${c.gridPos} (${c.short}) — INCIDENT NOTED`,
+                  sub: "NO FURTHER INVESTIGATION",
+                });
+              }
+            }
 
             // Rare minor front-wing damage radio for player car
             if (c.isPlayer && c.damage === "none" && Math.random() < 0.28 && !rw.triggeredRadios.has(`dmg_${c.key}`)) {
@@ -3969,6 +4380,18 @@
     for (const c of rw.cars) if (!c.dnf && (!leaderCar || c.laps > leaderCar.laps)) leaderCar = c;
     // Update leader lap & trigger strategic pit-wall radios
     if (leaderCar) {
+      if (leaderCar.laps >= 0.45 && rw.lastLeaderKey && leaderCar.key !== rw.lastLeaderKey) {
+        rw.lastLeaderKey = leaderCar.key;
+        pushF1BroadcastPopup({
+          kind: "leader",
+          kicker: "NEW RACE LEADER",
+          title: leaderCar.name,
+          sub: leaderCar.team,
+          accent: leaderCar.color,
+        });
+      } else if (!rw.lastLeaderKey) {
+        rw.lastLeaderKey = leaderCar.key;
+      }
       const nextLeaderLap = Math.min(rw.totalLaps, Math.max(1, Math.floor(leaderCar.laps) + 1));
       if (nextLeaderLap > rw.leaderLap) {
         rw.leaderLap = nextLeaderLap;
@@ -4244,6 +4667,7 @@
 
   function setRacePaused(value) {
     rw.paused = value;
+    F1Music.setRacePaused(value);
     const button = document.getElementById("rw-pause");
     if (button) button.textContent = value ? "▶ Resume" : "⏸ Pause";
     if (value) stopRaceLoop();
@@ -5060,18 +5484,58 @@
     if (wEl) setText(wEl, `${weatherTxt} ${wetPct}%`);
 
     const flagEl = document.getElementById("rw-flag-banner");
+    const nowMs = performance.now();
+    const isGreenClear = rw.flag === "GREEN" && rw.greenClearUntil && nowMs < rw.greenClearUntil;
+    const isScEnding = rw.flag === "SC" && rw.flagLapsLeft <= 0.65;
     if (flagEl) {
       const flagMap = {
-        GREEN: { cls: "flag-green", txt: "GREEN FLAG" },
+        GREEN: isGreenClear
+          ? { cls: "flag-clear", txt: "TRACK CLEAR" }
+          : { cls: "flag-green", txt: "GREEN FLAG" },
         YELLOW: { cls: "flag-yellow", txt: `YELLOW S${rw.flagSector}` },
         VSC: { cls: "flag-vsc", txt: "VSC DEPLOYED" },
-        SC: { cls: "flag-sc", txt: "SAFETY CAR" },
+        SC: { cls: "flag-sc", txt: isScEnding ? "SC ENDING" : "SAFETY CAR" },
         RED: { cls: "flag-red", txt: "RED FLAG" },
       };
       const fm = flagMap[rw.flag] || flagMap.GREEN;
       if (!flagEl.classList.contains(fm.cls)) flagEl.className = "f1-flag-pill " + fm.cls;
       setText(flagEl, fm.txt);
     }
+
+    const towerShell = document.getElementById("rw-tower-shell");
+    const towerFlagBar = document.getElementById("rw-tower-flag-bar");
+    if (towerShell && towerFlagBar) {
+      const effFlag = isGreenClear ? "CLEAR" : isScEnding ? "SC_END" : rw.flag;
+      if (towerShell.dataset.flag !== effFlag) {
+        towerShell.dataset.flag = effFlag;
+        if (effFlag === "YELLOW") {
+          towerFlagBar.innerHTML = `<span class="f1-tf-main">YELLOW FLAG</span><span class="f1-tf-sub">SECTOR ${rw.flagSector}</span>`;
+        } else if (effFlag === "SC") {
+          towerFlagBar.innerHTML = `<span class="f1-tf-fia">${FIA_CREST_SVG}</span><span class="f1-tf-main">SAFETY CAR</span>`;
+        } else if (effFlag === "SC_END") {
+          towerFlagBar.innerHTML = `<span class="f1-tf-fia">${FIA_CREST_SVG}</span><span class="f1-tf-main">SAFETY CAR</span><span class="f1-tf-end">ENDING</span>`;
+        } else if (effFlag === "VSC") {
+          towerFlagBar.innerHTML = `<span class="f1-tf-fia">${FIA_CREST_SVG}</span><span class="f1-tf-main">VIRTUAL SAFETY CAR</span>`;
+        } else if (effFlag === "RED") {
+          towerFlagBar.innerHTML = `<span class="f1-tf-main">RED FLAG</span>`;
+        } else if (effFlag === "CLEAR") {
+          towerFlagBar.innerHTML = `<span class="f1-tf-main">GREEN FLAG</span><span class="f1-tf-sub">TRACK CLEAR</span>`;
+        } else {
+          towerFlagBar.innerHTML = "";
+        }
+      }
+    }
+
+    const pitWinChip = document.getElementById("rw-pit-window-chip");
+    if (pitWinChip) {
+      const pInfo = computePitWindowInfo(rw.totalLaps, rw.mandatoryStops);
+      const inWin = pInfo.windows.some((w) => rw.leaderLap >= w.start && rw.leaderLap <= w.end);
+      pitWinChip.classList.toggle("is-open", inWin);
+    }
+
+    renderF1BroadcastPopup();
+    renderLivePitTimers();
+
     const flInfo = document.getElementById("rw-fl-info");
     if (flInfo) {
       if (rw.fastestLap.driver) {
@@ -5441,22 +5905,39 @@
            </div>`
         : "";
 
+    const towerSessionLbl =
+      rw.phase === "racing"
+        ? "RACE"
+        : rw.phase === "quali_live"
+        ? "QUALIFYING"
+        : rw.phase === "grid_ready"
+        ? "STARTING GRID"
+        : rw.phase === "finished"
+        ? "RACE"
+        : "PRACTICE";
     const towerHeaderVal =
       rw.phase === "racing"
         ? `${rw.leaderLap} / ${rw.totalLaps}`
         : rw.phase === "quali_live"
-        ? "QUALI"
+        ? "Q3 LIVE"
         : rw.phase === "grid_ready"
         ? "GRID"
         : rw.phase === "finished"
         ? "FINAL"
         : "PRE-GP";
+    const initialTowerFlag = rw.phase === "finished" ? "FINISH" : rw.flag || "GREEN";
+    const initialTowerFlagHtml =
+      rw.phase === "finished"
+        ? `<span class="f1-tf-check"></span><span class="f1-tf-main">CHEQUERED FLAG</span>`
+        : "";
+    const pitWinInfo = computePitWindowInfo(rw.totalLaps, rw.mandatoryStops);
+    const inPitWinNow = rw.phase === "racing" && pitWinInfo.windows.some((w) => rw.leaderLap >= w.start && rw.leaderLap <= w.end);
 
     contentEl.innerHTML = `
       <div class="f1-top-strip">
         <div class="f1-top-group">
           ${rw.phase === "pre_quali" ? `<button type="button" class="ctrl-btn" id="rw-back-hub" style="padding:4px 9px;font-size:11px;">← Hub</button>` : ""}
-          <span class="f1-flag-pill flag-green" id="rw-flag-banner">${rw.phase === "finished" ? "CHEQUERED" : "GREEN FLAG"}</span>
+          <span class="f1-flag-pill ${rw.phase === "finished" ? "flag-finish" : "flag-green"}" id="rw-flag-banner">${rw.phase === "finished" ? "CHEQUERED" : "GREEN FLAG"}</span>
           <span class="f1-circuit-chip">${c.flag} R${Math.min(20, state.raceIdx + (rw.phase === "finished" ? 0 : 1))}/20 ${esc(c.short)}</span>
           <span class="f1-fl-chip" id="rw-fl-info" style="display:${rw.fastestLap.driver ? "inline-block" : "none"};">${rw.fastestLap.driver ? `FL ${esc(rw.fastestLap.driver)}` : ""}</span>
         </div>
@@ -5476,11 +5957,16 @@
       </div>
 
       <div class="f1-race-stage">
-        <aside class="f1-tower">
+        <aside class="f1-tower" id="rw-tower-shell" data-flag="${initialTowerFlag}">
+          <div class="f1-tower-brand">
+            <span class="f1-tower-logo">${F1_LOGO_SVG}</span>
+            <span class="f1-tower-sess">${towerSessionLbl}</span>
+          </div>
+          <div class="f1-tower-flag-bar" id="rw-tower-flag-bar">${initialTowerFlagHtml}</div>
           <div class="f1-tower-head">
-            <div>
-              <div class="f1-tower-lap-lbl">LAP</div>
-              <div class="f1-tower-lap-num" id="rw-lap-text">${towerHeaderVal}</div>
+            <div class="f1-tower-lap-wrap">
+              <span class="f1-tower-lap-lbl">LAP</span>
+              <span class="f1-tower-lap-num" id="rw-lap-text">${towerHeaderVal}</span>
             </div>
             <span class="f1-tower-cols">TYRE • INT</span>
           </div>
@@ -5494,9 +5980,12 @@
             <canvas id="rw-track" width="760" height="240" aria-hidden="true"></canvas>
             <canvas id="rw-radar-canvas" width="760" height="240"></canvas>
             <div class="rw-radar-overlay-hud">
-              <span class="rw-radar-pill" style="border-radius:2px;font-weight:500;">${esc(c.short.toUpperCase())} • ${rw.totalLaps} LAPS</span>
-              <span class="rw-radar-pill" style="border-radius:2px;font-weight:500;">MIN ${rw.mandatoryStops} PIT${rw.mandatoryStops > 1 ? "S" : ""} • 2 DRY COMPOUNDS</span>
+              <span class="rw-radar-pill" style="border-radius:2px;font-weight:600;">${esc(c.short.toUpperCase())} • ${rw.totalLaps} LAPS</span>
+              <span class="rw-radar-pill f1tv-pitwin-pill ${inPitWinNow ? "is-open" : ""}" id="rw-pit-window-chip" title="Estimated optimal dry pit window — weather, Safety Car, or wear may shift ideal lap">EST. PIT WINDOW ${pitWinInfo.label}</span>
+              <span class="rw-radar-pill" style="border-radius:2px;font-weight:500;">MIN ${rw.mandatoryStops} PIT${rw.mandatoryStops > 1 ? "S" : ""} • 2 DRY</span>
             </div>
+            <div class="f1tv-popup-host" id="rw-f1tv-popups"></div>
+            <div class="f1tv-pit-host" id="rw-pit-timers"></div>
             <div class="rw-broadcast-toast" id="rw-broadcast-toast" style="display:none;"></div>
           </div>
 
@@ -6111,9 +6600,27 @@
     if (settingsResetCancel) settingsResetCancel.classList.add("hidden");
   }
 
+  const settingsVolSlider = document.getElementById("settings-volume-slider");
+  const settingsVolVal = document.getElementById("settings-volume-val");
+
+  function syncVolumeUi() {
+    const pct = Math.round((window.F1FX?.getVolume ? window.F1FX.getVolume() : 0.75) * 100);
+    if (settingsVolSlider) settingsVolSlider.value = String(pct);
+    if (settingsVolVal) settingsVolVal.textContent = `${pct}%`;
+  }
+
+  if (settingsVolSlider) {
+    settingsVolSlider.addEventListener("input", () => {
+      const pct = Math.max(0, Math.min(100, Number(settingsVolSlider.value) || 0));
+      if (settingsVolVal) settingsVolVal.textContent = `${pct}%`;
+      window.F1FX?.setVolume?.(pct / 100);
+    });
+  }
+
   function openSettingsModal() {
     if (!settingsModal) return;
     document.getElementById("fut-lite-option").classList.toggle("hidden", viewFutEl.classList.contains("hidden"));
+    syncVolumeUi();
     resetConfirmUi();
     updatePills();
     settingsModal.classList.remove("hidden");
@@ -6160,6 +6667,7 @@
       wasHidden = isHidden;
       if (isHidden) {
         weekend.suspend();
+        F1Music.stopAll();
         if (!packModal.classList.contains("hidden")) closeCinemaModal();
         stopRaceLoop();
         stopMinigameLoop();

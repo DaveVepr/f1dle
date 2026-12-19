@@ -459,6 +459,18 @@
             <button type="button" class="f1-mode-btn" data-profile="dev">Godmode / Dev</button>
           </div>
         </div>
+        <div class="f1-settings-section">
+          <div class="f1-settings-label" style="display:flex;align-items:center;justify-content:space-between;">
+            <span>Game Volume</span>
+            <span id="settings-volume-val" style="font-family:'JetBrains Mono',monospace;font-size:12px;color:#e10600;">75%</span>
+          </div>
+          <div class="f1-settings-desc">Master volume for F1 intro theme, race soundtrack, pit-wall radio, and sound effects.</div>
+          <div class="f1-vol-row">
+            <span class="f1-vol-icon" aria-hidden="true">🔈</span>
+            <input type="range" id="settings-volume-slider" class="f1-vol-slider" min="0" max="100" step="1" value="75" aria-label="Game volume" />
+            <span class="f1-vol-icon" aria-hidden="true">🔊</span>
+          </div>
+        </div>
         <label id="fut-lite-option" class="f1-settings-section hidden">
           <span class="f1-settings-label"><input type="checkbox" id="fut-lite"> Lightweight effects</span>
           <span class="f1-settings-desc">Ultimate Team only · Reduce map updates and disable particles and camera effects. Race speed stays the same.</span>

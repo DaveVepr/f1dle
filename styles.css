@@ -8075,3 +8075,813 @@ body:has(#view-fut:not(.hidden) .is-season-screen) :is(#f1-live-stage-canvas,.f1
 #fut-pack-modal.fut-lite .wk-light-rig i, #fut-pack-modal.fut-lite .wk-halo { animation:none; }
 #view-fut .fut-lite .fut-card, #view-fut .fut-lite .fut-card::after { animation:none; }
 #view-fut .fut-lite :is(.cq-card,.fut-card,.f1pk-card) { backdrop-filter:none; }
+
+/* ===== Settings: Master Volume Slider ===== */
+.f1-vol-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+.f1-vol-icon {
+  font-size: 13px;
+  opacity: 0.78;
+  user-select: none;
+}
+.f1-vol-slider {
+  flex: 1;
+  height: 5px;
+  accent-color: #e10600;
+  cursor: pointer;
+}
+
+/* ===== F1 TV Live Timing Tower & Official Flag States ===== */
+.f1-tower {
+  --f1-display: Inter, "Segoe UI", Arial, sans-serif;
+  --f1-mono: "JetBrains Mono", Consolas, monospace;
+  font-family: var(--f1-display);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.f1-tower[data-flag="YELLOW"],
+.f1-tower[data-flag="SC"],
+.f1-tower[data-flag="SC_END"],
+.f1-tower[data-flag="VSC"] {
+  border-color: #ffd400;
+  box-shadow: 0 0 0 1px rgba(255, 212, 0, 0.45), inset 0 0 18px rgba(255, 212, 0, 0.08);
+}
+.f1-tower[data-flag="RED"] {
+  border-color: #e10600;
+  box-shadow: 0 0 0 1px rgba(225, 6, 0, 0.55), inset 0 0 18px rgba(225, 6, 0, 0.12);
+}
+.f1-tower[data-flag="CLEAR"] {
+  border-color: #00c853;
+  box-shadow: 0 0 0 1px rgba(0, 200, 83, 0.45), inset 0 0 16px rgba(0, 200, 83, 0.1);
+}
+.f1-tower-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px 5px;
+  background: linear-gradient(90deg, #12151e 0%, #0b0e14 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.f1-tower-logo {
+  display: inline-flex;
+  align-items: center;
+  color: #e10600;
+}
+.f1-tower-logo .f1-brand-svg {
+  height: 14px;
+  width: auto;
+  display: block;
+}
+.f1-tower-sess {
+  font-family: var(--f1-display);
+  font-size: 10.5px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.11em;
+  color: #ffffff;
+  text-transform: uppercase;
+}
+.f1-tower-flag-bar {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 5px 8px;
+  font-family: var(--f1-display);
+  font-size: 11px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+.f1-tower[data-flag="YELLOW"] .f1-tower-flag-bar,
+.f1-tower[data-flag="SC"] .f1-tower-flag-bar,
+.f1-tower[data-flag="SC_END"] .f1-tower-flag-bar,
+.f1-tower[data-flag="VSC"] .f1-tower-flag-bar {
+  display: flex;
+  background: #ffd400;
+  color: #0b0d12;
+}
+.f1-tower[data-flag="RED"] .f1-tower-flag-bar {
+  display: flex;
+  background: #e10600;
+  color: #ffffff;
+}
+.f1-tower[data-flag="CLEAR"] .f1-tower-flag-bar {
+  display: flex;
+  background: #00b853;
+  color: #05140b;
+}
+.f1-tower[data-flag="FINISH"] .f1-tower-flag-bar {
+  display: flex;
+  background: #141822;
+  color: #ffffff;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+.f1-tf-fia .f1-fia-svg {
+  height: 14px;
+  width: auto;
+  display: block;
+}
+.f1-tf-sub {
+  font-family: var(--f1-mono);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.18);
+}
+.f1-tf-end {
+  width: 100%;
+  text-align: center;
+  font-family: var(--f1-mono);
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  background: #12151e;
+  color: #ffd400;
+  padding: 2px 4px;
+  margin-top: 2px;
+  border-radius: 2px;
+}
+.f1-tf-check {
+  width: 16px;
+  height: 10px;
+  background-image:
+    linear-gradient(45deg, #fff 25%, transparent 25%),
+    linear-gradient(-45deg, #fff 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #fff 75%),
+    linear-gradient(-45deg, transparent 75%, #fff 75%);
+  background-size: 6px 6px;
+  background-position: 0 0, 0 3px, 3px -3px, -3px 0;
+  background-color: #111;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+}
+.f1-tower-lap-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.f1-flag-pill.flag-clear {
+  background: #00b853;
+  color: #05140b;
+  border-color: #00e676;
+}
+.f1-flag-pill.flag-finish {
+  background: #1b202d;
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+/* ===== Pit Window Telemetry Chip & Live Pit Stop Timer Cards ===== */
+.f1tv-pitwin-pill {
+  border-left: 2px solid #9ba1b2 !important;
+  color: #cfd5e3 !important;
+  transition: border-color 0.25s, color 0.25s, background 0.25s;
+}
+.f1tv-pitwin-pill.is-open {
+  border-left-color: #ffd400 !important;
+  color: #ffe26a !important;
+  background: rgba(34, 28, 8, 0.88) !important;
+}
+.f1tv-pit-host {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+.f1tv-pit-card {
+  width: 174px;
+  background: rgba(12, 15, 22, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 3px;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  animation: f1tvPopIn 0.22s ease-out;
+}
+.f1tv-pit-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.f1tv-pit-pos {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffffff;
+  min-width: 14px;
+  text-align: center;
+}
+.f1tv-pit-stripe {
+  width: 3px;
+  height: 13px;
+  border-radius: 1px;
+  flex-shrink: 0;
+}
+.f1tv-pit-name {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.f1tv-pit-bot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 4px 8px 5px;
+}
+.f1tv-pit-lbl {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ffd400;
+}
+.f1tv-pit-card.is-done .f1tv-pit-lbl {
+  color: #9ba1b2;
+}
+.f1tv-pit-val {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 14px;
+  font-weight: 800;
+  color: #ffd400;
+}
+.f1tv-pit-card.is-done .f1tv-pit-val {
+  color: #4ade80;
+}
+
+/* ===== Real F1 TV Live Broadcast Popups (Top-Center of Radar, Non-Blocking) ===== */
+.f1tv-popup-host {
+  position: absolute;
+  top: 34px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  pointer-events: none;
+  max-width: min(92%, 490px);
+}
+.f1tv-pop {
+  display: flex;
+  align-items: stretch;
+  border-radius: 3px;
+  overflow: hidden;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  animation: f1tvPopIn 0.24s cubic-bezier(0.16, 0.86, 0.23, 1);
+}
+@keyframes f1tvPopIn {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* FIA Stewards Official Banner */
+.f1tv-pop-stewards {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+.f1tv-pop-fia-side {
+  background: #0d162c;
+  color: #ffffff;
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-right: 2px solid #263961;
+  min-width: 72px;
+}
+.f1tv-pop-fia-side .f1-fia-svg {
+  height: 15px;
+  width: auto;
+}
+.f1tv-pop-fia-side span {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #c7d2ea;
+}
+.f1tv-pop-fia-body {
+  background: #e9ecf2;
+  color: #0d162c;
+  padding: 6px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.f1tv-pop-fia-title {
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+.f1tv-pop-fia-sub {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #3a4663;
+  letter-spacing: 0.06em;
+  margin-top: 1px;
+}
+
+/* Purple F1 TV Fastest Lap Banner */
+.f1tv-pop-fastest {
+  background: linear-gradient(95deg, #6b21a8 0%, #9333ea 55%, #581c87 100%);
+  border: 1px solid rgba(233, 213, 255, 0.4);
+  color: #ffffff;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+}
+.f1tv-pop-fl-tag {
+  font-size: 10px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.1em;
+  background: rgba(0, 0, 0, 0.28);
+  padding: 3px 7px;
+  border-radius: 2px;
+  white-space: nowrap;
+}
+.f1tv-pop-fl-drv {
+  font-size: 12.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.f1tv-pop-fl-time {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  font-weight: 800;
+  color: #f3e8ff;
+  border-left: 1px solid rgba(255, 255, 255, 0.3);
+  padding-left: 9px;
+}
+
+/* Yellow Hazard Banner (Off Track / Retired) */
+.f1tv-pop-hazard {
+  background: #14171f;
+  border: 1px solid #ffd400;
+  align-items: center;
+}
+.f1tv-pop-hz-stripe {
+  width: 14px;
+  align-self: stretch;
+  background: repeating-linear-gradient(
+    -45deg,
+    #ffd400,
+    #ffd400 5px,
+    #111319 5px,
+    #111319 10px
+  );
+}
+.f1tv-pop-hz-tag {
+  background: #ffd400;
+  color: #0b0d12;
+  font-size: 10.5px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.09em;
+  padding: 7px 10px;
+  white-space: nowrap;
+}
+.f1tv-pop-hz-drv {
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+.f1tv-pop-hz-drv span {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  font-weight: 600;
+  color: #ffd400;
+  margin-left: 4px;
+}
+
+/* New Race Leader / Pole Position Banner */
+.f1tv-pop-leader {
+  background: rgba(13, 16, 24, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 0;
+}
+.f1tv-pop-ld-bar {
+  width: 5px;
+  align-self: stretch;
+  background: var(--pop-acc, #e10600);
+}
+.f1tv-pop-ld-kicker {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--pop-acc, #e10600);
+  white-space: nowrap;
+}
+.f1tv-pop-ld-drv {
+  font-size: 12.5px;
+  font-weight: 900;
+  font-style: italic;
+  text-transform: uppercase;
+  color: #ffffff;
+  white-space: nowrap;
+}
+.f1tv-pop-ld-sub {
+  font-size: 10.5px;
+  color: #9ba1b2;
+  white-space: nowrap;
+}
+
+/* ===== 4-Act F1 TV Post-Qualifying Broadcast Intro ===== */
+.f1tv-bc-overlay {
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+.f1tv-bug-logo {
+  display: inline-flex;
+  align-items: center;
+  color: #e10600;
+  margin-right: 4px;
+}
+.f1tv-bug-logo .f1-brand-svg {
+  height: 12px;
+  width: auto;
+}
+
+/* Act 0: Official F1 Title Card */
+.f1tv-title-card {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 4px;
+}
+.f1tv-title-stripes {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(225, 6, 0, 0.14) 0px,
+      rgba(225, 6, 0, 0.14) 18px,
+      transparent 18px,
+      transparent 44px
+    );
+  opacity: 0.65;
+  pointer-events: none;
+}
+.f1tv-title-core {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  padding: 28px 36px;
+  background: linear-gradient(180deg, rgba(10, 12, 18, 0.84), rgba(10, 12, 18, 0.94));
+  border-top: 3px solid #e10600;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  max-width: 820px;
+  width: 92%;
+  animation: f1tvPopIn 0.45s cubic-bezier(0.16, 0.86, 0.23, 1);
+}
+.f1tv-title-logo {
+  color: #e10600;
+  display: inline-flex;
+  margin-bottom: 10px;
+}
+.f1tv-title-logo .f1-brand-svg {
+  height: 36px;
+  width: auto;
+}
+.f1tv-title-sub {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: #d6dae6;
+  text-transform: uppercase;
+}
+.f1tv-title-gp {
+  margin: 8px 0 12px;
+  font-size: clamp(28px, 4.4vw, 56px);
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: -0.02em;
+  line-height: 1.02;
+  color: #ffffff;
+  text-transform: uppercase;
+}
+.f1tv-title-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  color: #a9b2c5;
+}
+.f1tv-title-rule {
+  height: 3px;
+  width: 90px;
+  background: #e10600;
+  margin: 16px auto 0;
+}
+
+/* Act 1: 3D Circuit Telemetry Split (Left F1 Info Panel + Right 3-Sector 3D Track) */
+.f1tv-circuit-split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) 1fr;
+  gap: 20px;
+  align-items: center;
+}
+.f1tv-info-panel {
+  background: rgba(11, 14, 21, 0.92);
+  border-left: 4px solid #e10600;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.f1tv-info-round {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #e10600;
+}
+.f1tv-info-name {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  font-style: italic;
+  text-transform: uppercase;
+  color: #ffffff;
+  line-height: 1.15;
+}
+.f1tv-info-sub {
+  font-size: 12px;
+  color: #9ba1b2;
+}
+.f1tv-info-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 10px;
+}
+.f1tv-info-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.f1tv-info-row.is-dual {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.f1tv-info-k {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #8890a4;
+}
+.f1tv-info-v {
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffffff;
+}
+.f1tv-info-v small {
+  font-size: 11px;
+  font-weight: 500;
+  color: #9ba1b2;
+}
+.f1tv-info-v.is-rec {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 13px;
+  color: #f5d061;
+}
+.f1tv-sector-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.f1tv-sec-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #9ba1b2;
+  padding: 3px 7px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid transparent;
+  transition: border-color 0.2s, color 0.2s, background 0.2s;
+}
+.f1tv-sec-dot i {
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+  display: inline-block;
+}
+.f1tv-sec-dot.s1 i { background: #e10600; }
+.f1tv-sec-dot.s2 i { background: #2563eb; }
+.f1tv-sec-dot.s3 i { background: #eab308; }
+.f1tv-sec-dot.is-lit {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.f1tv-tel-overlay {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  z-index: 4;
+}
+
+/* Act 2: F1 TV Action Zone Split-Screen */
+.f1tv-action-split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 22px;
+  align-items: center;
+}
+.f1tv-action-photo-frame {
+  position: relative;
+  height: min(56vh, 420px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 3px;
+  overflow: hidden;
+  background: #090b10;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+}
+.f1tv-action-photo-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.f1tv-action-year-tag {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  background: rgba(10, 12, 18, 0.9);
+  border-left: 3px solid #e10600;
+  padding: 4px 10px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #ffffff;
+}
+.f1tv-action-card {
+  background: rgba(11, 14, 21, 0.93);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.f1tv-action-circuit {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #a9b2c5;
+}
+.f1tv-action-redbar {
+  display: inline-block;
+  align-self: flex-start;
+  background: #e10600;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.1em;
+  padding: 4px 12px;
+  text-transform: uppercase;
+}
+.f1tv-action-title {
+  margin: 2px 0 0;
+  font-size: clamp(20px, 2.3vw, 28px);
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1.15;
+  color: #ffffff;
+  text-transform: uppercase;
+}
+.f1tv-action-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #c7cedd;
+}
+.f1tv-action-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* Act 3: Staggered P1/P2 Official Starting Grid */
+.f1tv-grid-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.f1tv-grid-col.is-right {
+  padding-top: 18px;
+}
+.f1tv-grid-name {
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.f1tv-grid-you {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  font-weight: 800;
+  margin-left: 4px;
+}
+.f1tv-grid-row.is-pole {
+  border-color: rgba(245, 208, 97, 0.55);
+  background: linear-gradient(90deg, rgba(245, 208, 97, 0.14), rgba(14, 17, 25, 0.92));
+}
+.f1tv-pole-callout {
+  border-left: 4px solid var(--pole-col, #e10600);
+  padding: 6px 14px;
+  background: rgba(14, 17, 25, 0.9);
+}
+.f1tv-pole-kicker {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #f5d061;
+}
+.f1tv-pole-name {
+  font-size: 16px;
+  font-weight: 900;
+  font-style: italic;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+.f1tv-pole-team {
+  font-size: 11px;
+  color: #9ba1b2;
+}
+
+@media (max-width: 960px) {
+  .f1tv-circuit-split,
+  .f1tv-action-split {
+    grid-template-columns: 1fr;
+  }
+  .f1tv-grid-col.is-right {
+    padding-top: 0;
+  }
+}
+
